@@ -276,7 +276,7 @@ namespace BPlus.LiveMap
         [CommandMethod("BPABOUT")]
         public static void About()
         {
-            Guard("BPABOUT", () => System.Windows.Forms.MessageBox.Show(Ar.T("B+ CAD Tools ") + App.Version + Ar.T("\nExperimental pre-release for AutoCAD and Civil 3D 2021 to 2026.\nUpdates: github.com/Bplus-Software/Bplus-Cad-Tools\nSettings and log: ") + Paths.Dir, Ar.T("About B+ CAD Tools"), System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information));
+            Guard("BPABOUT", () => AboutUi.Show());
         }
         static void SetKind(MapKind k, string name) { Guard("BPMAP", () => { Config.Kind = k; Engine.RefreshNow(); Doc.Editor.WriteMessage(Ar.T("\n[B+] Map type: ") + name + (Engine.On ? "" : Ar.T(". The map is off: click Live map to show it.")) + "\n"); }); }
         static void SetOpacity(int p) { Guard("BPMAP", () => { Config.OpacityPercent = p; Engine.RefreshNow(); Doc.Editor.WriteMessage(Ar.T("\n[B+] Map opacity: ") + p + "%\n"); }); }
