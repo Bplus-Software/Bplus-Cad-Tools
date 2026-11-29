@@ -21,6 +21,21 @@ namespace BPlus.LiveMap
         public static void Reset() { _autoState = -1; }
         static readonly Dictionary<string, string> D = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["Close"] = "إغلاق",
+            ["About B+ CAD Tools"] = "حول B+ CAD Tools",
+            ["Early experimental version for AutoCAD and Civil 3D 2021 to 2026."] = "إصدار تجريبي مبدئي لـ AutoCAD وCivil 3D من 2021 إلى 2026.",
+            ["Updates: github.com/Bplus-Software/Bplus-Cad-Tools"] = "التحديثات: github.com/Bplus-Software/Bplus-Cad-Tools",
+            ["Settings and log: "] = "الإعدادات والسجل: ",
+            ["My programs"] = "برامجي",
+            ["Windows and Android"] = "ويندوز وأندرويد",
+            ["Windows"] = "ويندوز",
+            ["Android"] = "أندرويد",
+            ["Windows: AutoCAD and Civil 3D"] = "ويندوز: AutoCAD وCivil 3D",
+            ["Please pray for my father (Helmi Saadoun): mercy and forgiveness."] = "الرجاء الدعاء لوالدي (حلمي سعدون) بالرحمة والمغفرة.",
+            ["Mail me"] = "راسلني بالبريد",
+            ["Facebook page"] = "صفحة فيسبوك",
+            ["YouTube channel"] = "قناة يوتيوب",
+            ["GitHub page"] = "صفحة GitHub",
             ["Program language"] = "لغة البرنامج",
             ["Automatic"] = "تلقائي",
             ["Text height: automatic from the drawing scale (2.5 mm on paper)"] = "ارتفاع النص: تلقائي حسب مقياس الرسم (2.5 مم على الورق)",
