@@ -492,6 +492,17 @@ namespace BPlus.LiveMap
                     }
                     tr.Commit();
                 }
+                if (ch.CopySum)
+                {
+                    var parts = rows.Select(r => r.Len.ToString(fmt, inv)).ToList();
+                    if (parts.Count == 0) ed.WriteMessage(Ar.T("\n[B+] No shape lengths to copy.\n"));
+                    else
+                    {
+                        string sumText = string.Join("+", parts); double tot = rows.Sum(r => r.Len);
+                        try { System.Windows.Forms.Clipboard.SetText(sumText); ed.WriteMessage(Ar.T("\n[B+] Copied ") + parts.Count + Ar.T(" length(s), total ") + tot.ToString(fmt, inv) + Ar.T(" m: ") + sumText + "\n"); }
+                        catch (System.Exception ex) { ed.WriteMessage(Ar.T("\n[B+] Could not copy to the clipboard: ") + ex.Message + Ar.T(". The text was: ") + sumText + "\n"); }
+                    }
+                }
                 ed.WriteMessage("\n[B+] " + made + Ar.T(" leader(s) on layer BP-LEADER") + (skipped > 0 ? ", " + skipped + Ar.T(" shape(s) skipped (open shape for an area label, or not measurable)") : "") + Ar.T(". One UNDO removes them.\n"));
             });
         }
