@@ -12,7 +12,7 @@ namespace BPlus.LiveMap
     static class Ribbon
     {
         const string TabId = "BPLUS_CADTOOLS_TAB";
-        static bool _hooked;
+        static bool _hooked, _dupLogged;
         const string TabTitle = "B+ CAD Tools";
         static DateTime _last = DateTime.MinValue; static bool _wsHooked; static int _readded;
         public static void Install()
@@ -42,7 +42,7 @@ namespace BPlus.LiveMap
                 RibbonTab code = null; int n = 0;
                 foreach (var t in rc.Tabs) { if (t.Id == TabId) code = t; if (t.Id == TabId || t.Title == TabTitle) n++; }
                 if (n == 0) { if (TryBuild()) { _readded++; Log.Write("Ribbon tab was missing and was added again (" + _readded + ")."); } }
-                else if (n > 1 && code != null) { rc.Tabs.Remove(code); Log.Write("Ribbon tab from the menu file is present: the tab built in code was removed."); }
+                else if (n > 1 && code != null) { if (!_dupLogged) { _dupLogged = true; Log.Write("Ribbon: two B+ tabs are present. Nothing is removed while Civil 3D runs; BPRIBBONRESET removes the extra one."); } }
             }
             catch (Exception ex) { Log.Write("Ribbon watch: " + ex.Message); }
         }

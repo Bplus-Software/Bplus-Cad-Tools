@@ -7,9 +7,26 @@ namespace BPlus.LiveMap
     /// <summary>Interface text in Modern Standard Arabic. T() returns the Arabic for an exact English string and the English itself when there is no entry. Command names (BPxxx), layer names and the product name stay as they are.</summary>
     static class Ar
     {
-        public static bool On = true;
+        public static bool On { get { string m = Config.Language; if (m == "ar") return true; if (m == "en") return false; return AutoIsArabic(); } }
+        static int _autoState = -1;
+        /// <summary>Automatic: Arabic only when Civil 3D / AutoCAD itself runs in Arabic (LOCALE or the UI culture). Otherwise English.</summary>
+        static bool AutoIsArabic()
+        {
+            if (_autoState >= 0) return _autoState == 1;
+            bool ar = false;
+            try { string l = Convert.ToString(Autodesk.AutoCAD.ApplicationServices.Application.GetSystemVariable("LOCALE")); if (!string.IsNullOrEmpty(l) && l.StartsWith("AR", StringComparison.OrdinalIgnoreCase)) ar = true; } catch { }
+            try { if (!ar && System.Threading.Thread.CurrentThread.CurrentUICulture.TwoLetterISOLanguageName == "ar") ar = true; } catch { }
+            _autoState = ar ? 1 : 0; return ar;
+        }
+        public static void Reset() { _autoState = -1; }
         static readonly Dictionary<string, string> D = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["Program language"] = "لغة البرنامج",
+            ["Automatic"] = "تلقائي",
+            ["Text height: automatic from the drawing scale (2.5 mm on paper)"] = "ارتفاع النص: تلقائي حسب مقياس الرسم (2.5 مم على الورق)",
+            ["Automatic follows Civil 3D. Restart Civil 3D to change the ribbon."] = "الخيار التلقائي يتبع لغة Civil 3D. أعد تشغيل Civil 3D لتغيير الشريط.",
+            ["\n[B+] Point size was too big for this view ("] = "\n[B+] حجم النقطة كبير جدا لهذا العرض (",
+            ["). It is now 2% of the screen (PDSIZE -2). Change PDSIZE to set another size.\n"] = "). أصبح الآن 2% من الشاشة (PDSIZE -2). غيّر PDSIZE لاختيار حجم آخر.\n",
             // ribbon: panels
             ["Points"] = "النقاط",["Quick design"] = "التصميم السريع",["Coordinates"] = "الإحداثيات",["Edit"] = "التحرير",["Measure"] = "القياس",["Quantities"] = "الكميات",["Output"] = "المخرجات",["Settings"] = "الإعدادات",
             // ribbon: buttons and tips

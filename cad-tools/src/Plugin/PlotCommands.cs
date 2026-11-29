@@ -49,6 +49,7 @@ namespace BPlus.LiveMap
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
         delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -68,6 +69,8 @@ namespace BPlus.LiveMap
                         {
                             uint pid; GetWindowThreadProcessId(h, out pid); if (pid != me || !IsWindowVisible(h)) return true;
                             var cls = new StringBuilder(64); GetClassName(h, cls, 64); if (cls.ToString() != "#32770") return true;
+                            var ttl = new StringBuilder(256); GetWindowText(h, ttl, 256); string tt = ttl.ToString();   // only the print / PDF save dialogs, never AutoCAD's own prompts
+                            if (tt.IndexOf("print", StringComparison.OrdinalIgnoreCase) < 0 && tt.IndexOf("pdf", StringComparison.OrdinalIgnoreCase) < 0 && tt.IndexOf("plot", StringComparison.OrdinalIgnoreCase) < 0) return true;
                             if (kill) PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); else SetForegroundWindow(h);
                             return true;
                         }, IntPtr.Zero);
@@ -122,11 +125,7 @@ namespace BPlus.LiveMap
                     step("paper size", () =>
                     {
                         try { psv.SetCanonicalMediaName(ps, ch.MediaCanonical); }
-                        catch
-                        {
-                            var names = psv.GetCanonicalMediaNameList(ps); string pick = null; foreach (string n in names) if (n.IndexOf("A4", StringComparison.OrdinalIgnoreCase) >= 0 && n.IndexOf("Extended", StringComparison.OrdinalIgnoreCase) < 0) { pick = n; break; }
-                            if (pick == null && names.Count > 0) pick = names[0]; if (pick == null) throw; psv.SetCanonicalMediaName(ps, pick); Log.Write("BPPLOT: paper '" + ch.MediaCanonical + "' not accepted by " + ch.Device + ", used " + pick);
-                        }
+                        catch { throw new System.Exception("the printer '" + ch.Device + "' does not accept the paper '" + ch.MediaCanonical + "'. Nothing was plotted. Choose another paper or printer."); }
                     }, true);
                     step("units", () => psv.SetPlotPaperUnits(ps, PlotPaperUnit.Millimeters), false);
                     step("plot area", () => psv.SetPlotType(ps, Autodesk.AutoCAD.DatabaseServices.PlotType.Layout), false);
@@ -140,6 +139,7 @@ namespace BPlus.LiveMap
                         bool wantLand = ch.Rotation == 0 ? landLayout : !landLayout;
                         psv.SetPlotRotation(ps, (pw0 >= ph0) == wantLand ? PlotRotation.Degrees000 : PlotRotation.Degrees090);
                         sameSheet = lw0 > 0 && Math.Abs(Math.Max(lw0, lh0) - Math.Max(pw0, ph0)) < 1.5 && Math.Abs(Math.Min(lw0, lh0) - Math.Min(pw0, ph0)) < 1.5;
+                        if (sameSheet) { try { var m0 = lo.PlotPaperMargins; var m1 = ps.PlotPaperMargins; double d = Math.Abs(m0.MinPoint.X - m1.MinPoint.X) + Math.Abs(m0.MinPoint.Y - m1.MinPoint.Y) + Math.Abs(m0.MaxPoint.X - m1.MaxPoint.X) + Math.Abs(m0.MaxPoint.Y - m1.MaxPoint.Y); if (d > 1.0) { sameSheet = false; Log.Write("BPPLOT " + lo.LayoutName + ": printable margins differ from the layout (" + d.ToString("0.0") + " mm), scaling to fit"); } } catch { } }
                         Log.Write("BPPLOT " + lo.LayoutName + ": layout sheet " + lw0.ToString("0") + "x" + lh0.ToString("0") + ", chosen paper " + pw0.ToString("0") + "x" + ph0.ToString("0") + ", same sheet " + sameSheet);
                     }, false);
                     double ratio = PlotNaming.ParseScale(ch.Scale);
@@ -147,11 +147,16 @@ namespace BPlus.LiveMap
                     step("centre", () => psv.SetPlotCentered(ps, false), false);
                     step("origin", () => psv.SetPlotOrigin(ps, new Autodesk.AutoCAD.Geometry.Point2d(0, 0)), false);
                     // Fit = 1:1 when the paper is the layout's own sheet. On a different paper size, 1:1 would crop the drawing, so shrink to fit instead.
-                    if (ratio == 0) step("scale", () => { psv.SetUseStandardScale(ps, true); psv.SetStdScaleType(ps, sameSheet ? StdScaleType.StdScale1To1 : StdScaleType.ScaleToFit); if (!sameSheet) { psv.SetPlotCentered(ps, true); } }, false);
-                    else step("scale", () => { psv.SetUseStandardScale(ps, false); psv.SetCustomPrintScale(ps, new CustomScale(1.0, PlotNaming.DrawingUnitsPerPaperMm(ratio, unit))); }, true);
+                    step("scale", () => { psv.SetUseStandardScale(ps, true); psv.SetStdScaleType(ps, sameSheet ? StdScaleType.StdScale1To1 : StdScaleType.ScaleToFit); if (!sameSheet) { psv.SetPlotCentered(ps, true); } }, false);
                     if (!string.IsNullOrEmpty(ch.Style)) step("plot style", () => psv.SetCurrentStyleSheet(ps, ch.Style), false);
                     step("line weights", () => ps.PrintLineweights = ch.Lineweights, false);
-                    how = hasDevice || !ch.OwnSetup ? "my settings" : "my settings (the layout has no printer set)";
+                    // Read back what the printer driver really accepted. A wrong value gives a cut or wrongly sized sheet, so stop here with a clear message.
+                    string bad = null;
+                    try { if (ps.PlotType != Autodesk.AutoCAD.DatabaseServices.PlotType.Layout) bad = "plot area is " + ps.PlotType + " instead of Layout"; } catch { }
+                    try { if (bad == null && ps.PlotPaperUnits != PlotPaperUnit.Millimeters) bad = "paper units are not millimetres"; } catch { }
+                    try { if (bad == null && !string.IsNullOrEmpty(ch.MediaCanonical) && !string.Equals(ps.CanonicalMediaName, ch.MediaCanonical, StringComparison.OrdinalIgnoreCase)) bad = "paper is " + ps.CanonicalMediaName + " instead of " + ch.MediaCanonical; } catch { }
+                    if (bad != null) throw new System.Exception("layout " + lo.LayoutName + ": " + bad + ". Nothing was plotted for it.");
+                    how = (hasDevice || !ch.OwnSetup ? "my settings" : "my settings (the layout has no printer set)") + ", paper " + pw0.ToString("0") + "x" + ph0.ToString("0") + " mm, " + (sameSheet ? "scale 1:1 (same sheet and margins)" : "fit to paper, centred");
                 }
                 else
                 {
@@ -159,7 +164,7 @@ namespace BPlus.LiveMap
                     if (ch.Pdf && lo.PlotConfigurationName.IndexOf("pdf", StringComparison.OrdinalIgnoreCase) < 0) { psv.SetPlotConfigurationName(ps, string.IsNullOrEmpty(ch.Device) ? PdfDevice : ch.Device, lo.CanonicalMediaName); psv.RefreshLists(ps); how += " on the PDF driver"; }
                 }
                 pi.OverrideSettings = ps;
-                try { var piv = new PlotInfoValidator { MediaMatchingPolicy = MatchingPolicy.MatchEnabled }; piv.Validate(pi); } catch (System.Exception ex) { Log.Write("BPPLOT validate failed for " + lo.LayoutName + ": " + ex.Message + ", retrying with MatchDisabled"); var piv2 = new PlotInfoValidator { MediaMatchingPolicy = MatchingPolicy.MatchDisabled }; try { piv2.Validate(pi); } catch (System.Exception ex2) { throw new System.Exception("validate (" + ch.Device + ", paper " + ch.MediaCanonical + "): " + ex2.Message); } }
+                try { var piv = new PlotInfoValidator { MediaMatchingPolicy = MatchingPolicy.MatchEnabled }; piv.Validate(pi); } catch (System.Exception ex) { Log.Write("BPPLOT validate failed for " + lo.LayoutName + ": " + ex.Message + ", retrying with MatchDisabled"); how += " (paper name matched loosely)"; var piv2 = new PlotInfoValidator { MediaMatchingPolicy = MatchingPolicy.MatchDisabled }; try { piv2.Validate(pi); } catch (System.Exception ex2) { throw new System.Exception("validate (" + ch.Device + ", paper " + ch.MediaCanonical + "): " + ex2.Message); } }
             }
             return pi;
         }

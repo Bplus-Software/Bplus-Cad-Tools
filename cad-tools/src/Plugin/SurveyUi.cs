@@ -30,7 +30,7 @@ namespace BPlus.LiveMap
                 var path = Box(16, 38, 392); var br = Theme.Btn("Browse...", 416, 36, 88);
                 f.Controls.Add(Theme.Lbl("Column order:", 16, 76, 150)); var ord = Combo(16, 98, 250, OrderNames); { int oi = Array.IndexOf(OrderCodes, Config.PointOrder); if (oi >= 0) ord.SelectedIndex = oi; } var custom = Box(276, 98, 100); custom.Visible = false; custom.MaxLength = 5;
                 f.Controls.Add(Theme.Lbl("Separator:", 392, 76, 110)); var del = Combo(392, 98, 112, DelimNames);
-                var lab = Chk("Add text labels (number and code)", 16, 132, 280, true); var th = Box(430, 130, 74); th.Text = Config.TextHeight.ToString(System.Globalization.CultureInfo.InvariantCulture); var thl = Theme.Lbl("Text height:", 340, 133, 86, true);
+                var lab = Chk("Add text labels (number and code)", 16, 132, 280, true); var th = Box(430, 130, 74); th.Text = Config.TextH().ToString("0.###", System.Globalization.CultureInfo.InvariantCulture); var thl = Theme.Lbl("Text height:", 340, 133, 86, true);
                 var pre = new ListView { Left = 16, Top = 168, Width = 488, Height = 210, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, HeaderStyle = ColumnHeaderStyle.Nonclickable }; Theme.Style(pre);
                 foreach (var h in new[] { "Point", "Easting", "Northing", "Elevation", "Description" }) pre.Columns.Add(h, h == "Description" ? 140 : 84);
                 var info = Theme.Lbl("Choose a file to see a preview.", 16, 384, 488, true); info.Height = 36;

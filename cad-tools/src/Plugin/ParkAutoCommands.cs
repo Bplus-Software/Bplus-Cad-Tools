@@ -124,7 +124,7 @@ namespace BPlus.LiveMap
                 if (ch == null) return;
                 var r = ParkingAuto.Run(mk(ch));
                 if (r.Stalls.Count == 0) { ed.WriteMessage(Ar.T("\n[B+] No stall fits in this area with these sizes.\n")); return; }
-                double th = Math.Min(Config.TextHeight, Math.Max(0.3, ch.Stall.Width * 0.5));
+                double th = Math.Min(Config.TextH(), Math.Max(0.3, ch.Stall.Width * 0.5));
                 using (doc.LockDocument())
                 using (var tr = db.TransactionManager.StartTransaction())
                 {

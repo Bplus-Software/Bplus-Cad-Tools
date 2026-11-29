@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -48,14 +49,25 @@ namespace BPlus.LiveMap
         public List<PlacedTile> Tiles = new List<PlacedTile>();
         public string Attribution = ""; public Point3d AttrPos; public double AttrHeight = 1; public Vector3d AttrDir = Vector3d.XAxis;
 
+        static bool Ok(Point3d p) { return !(double.IsNaN(p.X) || double.IsNaN(p.Y) || double.IsInfinity(p.X) || double.IsInfinity(p.Y) || Math.Abs(p.X) > 1e12 || Math.Abs(p.Y) > 1e12); }
+        static bool Ok(Vector3d v) { return !(double.IsNaN(v.X) || double.IsNaN(v.Y) || double.IsInfinity(v.X) || double.IsInfinity(v.Y)); }
+
         protected override int SubSetAttributes(DrawableTraits traits) { return (int)DrawableAttributes.None; }
 
         protected override bool SubWorldDraw(WorldDraw wd)
         {
-            var geo = wd.Geometry;
-            foreach (var t in Tiles) geo.Image(t.Image, t.Origin, t.U, t.V, TransparencyMode.Transparency8Bit);
-            if (!string.IsNullOrEmpty(Attribution))
-                geo.Text(AttrPos, Vector3d.ZAxis, AttrDir, AttrHeight, 1.0, 0.0, Attribution);
+            try
+            {
+                var geo = wd.Geometry;
+                foreach (var t in Tiles.ToArray())
+                {
+                    if (t == null || !Ok(t.Origin) || !Ok(t.U) || !Ok(t.V) || t.U.Length < 1e-9 || t.V.Length < 1e-9) continue;
+                    geo.Image(t.Image, t.Origin, t.U, t.V, TransparencyMode.Transparency8Bit);
+                }
+                if (!string.IsNullOrEmpty(Attribution) && Ok(AttrPos) && AttrHeight > 0 && !double.IsNaN(AttrHeight))
+                    geo.Text(AttrPos, Vector3d.ZAxis, AttrDir, AttrHeight, 1.0, 0.0, Attribution);
+            }
+            catch { }
             return true;
         }
 

@@ -36,12 +36,12 @@ namespace BPlus.LiveMap.Setup
             [".\n\nRestart AutoCAD or Civil 3D. You will see a B+ CAD Tools tab. Type BPCHECK to check the install.\nInstall log: "] = ".\n\nأعد تشغيل AutoCAD أو Civil 3D. سترى تبويب B+ CAD Tools. اكتب BPCHECK لفحص التثبيت.\nسجل التثبيت: ",
             ["Install failed:\n"] = "فشل التثبيت:\n",
             ["\n\nLog: "] = "\n\nالسجل: " };
-        static string Tr(string en) { string v; return Ar.TryGetValue(en, out v) ? v : en; }
+        static string Tr(string en) { string v; if (!System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("ar", StringComparison.OrdinalIgnoreCase)) return en; return Ar.TryGetValue(en, out v) ? v : en; }
         const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\BPlusCadTools", LegacyUninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\BPlusLiveMap";
         static string LogPath { get { string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BPlus", "LiveMap"); Directory.CreateDirectory(d); return Path.Combine(d, "install-log.txt"); } }
         static void Log(string m) { try { File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + m + Environment.NewLine); } catch { } }
 
-        const string Version = "0.4.33";
+        const string Version = "0.4.34";
 
         sealed class WaitForm : Form
         {

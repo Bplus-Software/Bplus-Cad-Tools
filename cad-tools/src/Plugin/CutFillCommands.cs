@@ -155,7 +155,7 @@ namespace BPlus.LiveMap
                         "Fill (embankment): " + F(res.FillVolume, 1) + " m\u00B3   area " + F(res.FillArea, 1) + " m\u00B2\\P" +
                         "Net: " + F(Math.Abs(res.Net), 1) + " m\u00B3 " + (res.Net >= 0 ? "cut (spoil)" : "fill needed") + (Math.Abs(res.Swell - 1) > 1e-9 ? "   (cut x " + res.Swell.ToString("0.00", inv) + ")" : "") + "\\P" +
                         "Grid " + res.Cell.ToString("0.###", inv) + " m";
-                    var mt = new MText { Contents = text, Location = pp.Value, TextHeight = Config.TextHeight, LayerId = lay }; mt.SetDatabaseDefaults(doc.Database); mt.Contents = text; mt.Location = pp.Value; mt.TextHeight = Config.TextHeight; mt.LayerId = lay;
+                    var mt = new MText { Contents = text, Location = pp.Value, TextHeight = Config.TextH(), LayerId = lay }; mt.SetDatabaseDefaults(doc.Database); mt.Contents = text; mt.Location = pp.Value; mt.TextHeight = Config.TextH(); mt.LayerId = lay;
                     ms.AppendEntity(mt); tr.AddNewlyCreatedDBObject(mt, true); tr.Commit();
                 }
                 ed.WriteMessage(Ar.T("\n[B+] Table placed on layer BP-CUTFILL. One UNDO removes it.\n"));

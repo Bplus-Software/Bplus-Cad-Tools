@@ -44,7 +44,7 @@ namespace BPlus.LiveMap
         }
         static void AddText(Transaction tr, BlockTableRecord ms, ObjectId lay, Database db, string text, Point3d at)
         {
-            var mt = new MText { Contents = text, Location = at, TextHeight = Config.TextHeight, LayerId = lay }; mt.SetDatabaseDefaults(db); mt.Contents = text; mt.Location = at; mt.TextHeight = Config.TextHeight; mt.LayerId = lay;
+            var mt = new MText { Contents = text, Location = at, TextHeight = Config.TextH(), LayerId = lay }; mt.SetDatabaseDefaults(db); mt.Contents = text; mt.Location = at; mt.TextHeight = Config.TextH(); mt.LayerId = lay;
             ms.AppendEntity(mt); tr.AddNewlyCreatedDBObject(mt, true);
         }
         static AcPoly MakePoly(Database db, IList<double[]> p, bool closed, ObjectId lay)
