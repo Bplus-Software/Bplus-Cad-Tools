@@ -25,8 +25,8 @@ namespace BPlus.LiveMap
         /// <summary>Called once at startup, when AutoCAD is idle. Does nothing when this version has already been set up or the user said no.</summary>
         public static void StartupCheck()
         {
-            string st = Read(); if (st == "off" || st == App.Version) return;
-            AcApp.Idle += OnIdleOnce;
+            // 0.4.34: no automatic menu setup. It reloaded the main menu file while the ribbon was live. The tab built in code is used; BPRIBBONSETUP stays manual.
+            return;
         }
         static void OnIdleOnce(object s, EventArgs e)
         {
@@ -62,10 +62,9 @@ namespace BPlus.LiveMap
                 }
                 if (cs.IsModified) cs.Save();
                 var check = new CustomizationSection(main); if (check.Workspaces.Count != cs.Workspaces.Count) throw new InvalidOperationException("the saved menu file does not read back the same");
-                Say("Tab added to " + added + " workspace(s)" + (had > 0 ? " (" + had + " already had it)" : "") + ". Reloading the menu once.");
+                Say("Tab added to " + added + " workspace(s)" + (had > 0 ? " (" + had + " already had it)" : "") + ". ");
                 Write(App.Version);
-                var doc = AcApp.DocumentManager.MdiActiveDocument; string ws = Convert.ToString(AcApp.GetSystemVariable("WSCURRENT")), bn = cs.CUIFileBaseName;
-                doc.SendStringToExecute("FILEDIA 0 ", false, false, false); doc.SendStringToExecute("CUIUNLOAD " + bn + " ", false, false, false); doc.SendStringToExecute("CUILOAD " + bn + " ", false, false, false); doc.SendStringToExecute("FILEDIA 1 ", false, false, false); doc.SendStringToExecute("WSCURRENT " + ws + "\n", false, false, false);
+                Say("Menu file saved. Close and open Civil 3D once so the new tab shows. (Nothing was reloaded now.)");
             }
             catch (System.Exception ex)
             {

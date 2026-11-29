@@ -92,9 +92,27 @@ namespace BPlus.LiveMap
             return res;
         }
 
+        /// <summary>Makes the points we create visible and not huge. A drawing with a big absolute PDSIZE (from another office) is switched to a relative size (-2, 2% of the screen) and the command line says so.</summary>
+        public static void PointStyle(bool setMode)
+        {
+            try
+            {
+                int mode = Convert.ToInt32(AcApp.GetSystemVariable("PDMODE")); double ps = Convert.ToDouble(AcApp.GetSystemVariable("PDSIZE"));
+                var doc = AcApp.DocumentManager.MdiActiveDocument; double vh = 0; try { if (doc != null) vh = doc.Editor.GetCurrentView().Height; } catch { }
+                if (setMode && mode == 0) { AcApp.SetSystemVariable("PDMODE", 35); AcApp.SetSystemVariable("PDSIZE", -2); return; }
+                bool big = ps > 0 && (vh > 0 ? ps > vh * 0.04 : ps > 1000) || ps < -50;
+                if (big)
+                {
+                    AcApp.SetSystemVariable("PDSIZE", -2);
+                    if (doc != null) doc.Editor.WriteMessage(Ar.T("\n[B+] Point size was too big for this view (") + ps.ToString("0.##", CultureInfo.InvariantCulture) + Ar.T("). It is now 2% of the screen (PDSIZE -2). Change PDSIZE to set another size.\n"));
+                }
+            }
+            catch (Exception e) { Log.Write("PDMODE: " + e.Message); }
+        }
+
         public static int Import(Document doc, List<SurveyPoint> pts, CodeRules rules, bool labels, double textH, bool setStyle)
         {
-            if (!(textH > 0) || textH > 50) textH = 1;
+            if (!(textH > 0) || double.IsNaN(textH) || textH > 5000) textH = 1;
             var db = doc.Database; int n = 0;
             using (doc.LockDocument())
             using (var tr = db.TransactionManager.StartTransaction())
@@ -120,7 +138,7 @@ namespace BPlus.LiveMap
                 }
                 tr.Commit();
             }
-            if (setStyle) { try { if (Convert.ToInt32(AcApp.GetSystemVariable("PDMODE")) == 0) { AcApp.SetSystemVariable("PDMODE", 35); AcApp.SetSystemVariable("PDSIZE", -2); } else { double ps = Convert.ToDouble(AcApp.GetSystemVariable("PDSIZE")); if (ps > 1000 || ps < -50) AcApp.SetSystemVariable("PDSIZE", -2); } } catch (Exception e) { Log.Write("PDMODE: " + e.Message); } }
+            if (setStyle) PointStyle(true);
             return n;
         }
 

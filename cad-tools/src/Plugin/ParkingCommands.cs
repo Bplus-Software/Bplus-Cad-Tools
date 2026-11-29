@@ -114,7 +114,7 @@ namespace BPlus.LiveMap
                 var pr = ParkingUi.Presets(); ParkingUi.Choice ch; if (!ParkingUi.Ask(length, pr, out ch)) return;
                 var p = pr[ch.Type]; int fit = ParkingMath.Fit(length, p), n = ch.Fill ? fit : Math.Min(ch.Count, fit);
                 if (n < 1) { ed.WriteMessage(Ar.T("\n[B+] The line (") + length.ToString("F2", CultureInfo.InvariantCulture) + Ar.T(" m) is shorter than one stall (") + p.Pitch.ToString("F2", CultureInfo.InvariantCulture) + " m).\n"); return; }
-                int made = 0; double th = Math.Min(Config.TextHeight, Math.Max(0.3, p.Width * 0.5));
+                int made = 0; double th = Math.Min(Config.TextH(), Math.Max(0.3, p.Width * 0.5));
                 using (doc.LockDocument())
                 using (var tr = db.TransactionManager.StartTransaction())
                 {

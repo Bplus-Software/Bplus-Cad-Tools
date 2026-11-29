@@ -69,7 +69,7 @@ namespace BPlus.LiveMap
                                     if (ch.Vertices)
                                     {
                                         var pts = new List<Point3d>(); VertexPoints(tr, c, pts);
-                                        foreach (var p in pts) { var pt = new DBPoint(p) { LayerId = layP }; ms.AppendEntity(pt); tr.AddNewlyCreatedDBObject(pt, true); points++; }
+                                        SurveyCad.PointStyle(false); foreach (var p in pts) { var pt = new DBPoint(p) { LayerId = layP }; ms.AppendEntity(pt); tr.AddNewlyCreatedDBObject(pt, true); points++; }
                                         if (pts.Count == 0) noPts++;
                                     }
                                 }

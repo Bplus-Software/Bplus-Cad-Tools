@@ -65,7 +65,7 @@ namespace BPlus.LiveMap
 
         public static void Init()
         {
-            _ui = SynchronizationContext.Current ?? new SynchronizationContext();
+            _ui = SynchronizationContext.Current ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();   // never the default context: it would run Apply on a pool thread
             AcApp.Idle += OnIdle;
             AcApp.DocumentManager.DocumentActivated += (s, e) => { _renderedSig = ""; _sig = ""; };
         }
@@ -102,6 +102,14 @@ namespace BPlus.LiveMap
             else { _renderedSig = ""; _sig = ""; }
         }
 
+        // Picture memory is handed to AutoCAD as a raw pointer. It is freed one update later, never in the same call that replaces or erases it.
+        static List<PlacedTile> _grave = new List<PlacedTile>();
+        static void FreeLater(List<PlacedTile> tiles)
+        {
+            foreach (var t in _grave) { try { t.Dispose(); } catch { } }
+            _grave = tiles;
+        }
+
         static void RemoveTransient()
         {
             try
@@ -111,7 +119,7 @@ namespace BPlus.LiveMap
             }
             catch (Exception e) { Log.Write("Erase transient: " + e.Message); }
             _transientAdded = false;
-            if (_drawable != null) { foreach (var t in _drawable.Tiles) t.Dispose(); _drawable.Tiles.Clear(); }
+            if (_drawable != null) { FreeLater(new List<PlacedTile>(_drawable.Tiles)); _drawable.Tiles = new List<PlacedTile>(); }
         }
 
         // ---------- view ----------
@@ -268,7 +276,7 @@ namespace BPlus.LiveMap
                     _transientAdded = true;
                 }
                 else TransientManager.CurrentTransientManager.UpdateTransient(_drawable, new IntegerCollection());
-                foreach (var t in old) t.Dispose();
+                FreeLater(old);
                 if (err != null) Say("Some tiles failed: " + err);
                 var dd = AcApp.DocumentManager.MdiActiveDocument; if (dd != null) dd.Editor.UpdateScreen();
             }
@@ -304,7 +312,7 @@ namespace BPlus.LiveMap
                 var o = new PromptStringOptions(Ar.T("\nTest card shown. Is the word TOP at the top, and do your drawing lines show over the blue card? Press Enter to remove it")) { AllowSpaces = true };
                 doc.Editor.GetString(o);
                 tm.EraseTransient(dr, new IntegerCollection());
-                foreach (var t in dr.Tiles) t.Dispose();
+                FreeLater(new List<PlacedTile>(dr.Tiles));
             }
         }
     }

@@ -38,19 +38,23 @@ namespace BPlus.LiveMap
         {
             if (!Config.AutoUpdate) return;
             DateTime last; if (DateTime.TryParse(Config.LastUpdateCheck, null, System.Globalization.DateTimeStyles.RoundtripKind, out last) && (DateTime.UtcNow - last).TotalHours < 20) return;
+            _done = false; AcApp.Idle += OnIdle;   // subscribed here, on the UI thread
             Task.Run(async () =>
             {
                 try
                 {
                     var u = await FetchAsync().ConfigureAwait(false);
                     Config.LastUpdateCheck = DateTime.UtcNow.ToString("o");
-                    if (Updater.IsNewer(u, Current)) { Pending = "Update available: B+ CAD Tools " + u.Version + " (you have " + Current + "). Type BPUPDATE to install it."; AcApp.Idle += OnIdle; }
+                    if (Updater.IsNewer(u, Current)) { Pending = "Update available: B+ CAD Tools " + u.Version + " (you have " + Current + "). Type BPUPDATE to install it."; }
                 }
                 catch (Exception e) { Log.Write("Update check: " + e.Message); }
+                finally { _done = true; }
             });
         }
+        static volatile bool _done;
         static void OnIdle(object s, EventArgs e)
         {
+            if (!_done) return;
             AcApp.Idle -= OnIdle;
             try { var d = AcApp.DocumentManager.MdiActiveDocument; if (d != null && Pending.Length > 0) d.Editor.WriteMessage("\n[B+] " + Pending + "\n"); } catch { }
         }
@@ -123,7 +127,7 @@ namespace BPlus.LiveMap
         static readonly string[] Orders = { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" };
         public static void Show()
         {
-            using (var f = Theme.Base("B+ CAD Tools - Settings", 520, 500))
+            using (var f = Theme.Base("B+ CAD Tools - Settings", 520, 595))
             {
                 f.Controls.Add(Theme.Lbl("Version " + App.Version + ". Updates come from GitHub: Bplus-Software/Bplus-Cad-Tools.", 16, 14, 490, true));
                 var auto = new CheckBox { Left = 16, Top = 44, Width = 480, Text = "Check for updates when AutoCAD starts (at most once a day)", Checked = Config.AutoUpdate, ForeColor = Theme.Text, BackColor = Color.Transparent };
@@ -155,7 +159,14 @@ namespace BPlus.LiveMap
                 };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
                 f.Controls.AddRange(new Control[] { auto, ord, dec, th, codes, map, upd, rel, logb, info, showMap, mapOpt, park, road, asmB, ok, cancel }); f.CancelButton = cancel;
-                foreach (Control c in f.Controls) if (c != codes && c != ok && c != cancel && c != showMap && c != mapOpt && c != park && c != road && c.Top > 20) c.Top += 40;
+                foreach (Control c in f.Controls) if (c != codes && c != ok && c != cancel && c != showMap && c != mapOpt && c != park && c != road && c != asmB && c.Top > 20) c.Top += 40;
+                // Program language and automatic text height: two new rows, everything below moves down.
+                foreach (Control c in f.Controls) if (c.Top >= 215) c.Top += 80;
+                var langL = Theme.Lbl("Program language", 16, 224, 300); var lang = new ComboBox { Left = 330, Top = 221, Width = 150, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat }; Theme.Style(lang);
+                lang.Items.AddRange(new object[] { "Automatic", "العربية", "English" }); lang.SelectedIndex = Config.Language == "ar" ? 1 : Config.Language == "en" ? 2 : 0;
+                var autoT = new CheckBox { Left = 16, Top = 254, Width = 480, Text = "Text height: automatic from the drawing scale (2.5 mm on paper)", Checked = Config.AutoText, ForeColor = Theme.Text, BackColor = Color.Transparent };
+                var langN = Theme.Lbl("Automatic follows Civil 3D. Restart Civil 3D to change the ribbon.", 16, 282, 490, true); langN.Height = 20;
+                f.Controls.AddRange(new Control[] { langL, lang, autoT, langN }); ok.Click += (s, e) => { Config.Language = lang.SelectedIndex == 1 ? "ar" : lang.SelectedIndex == 2 ? "en" : "auto"; Config.AutoText = autoT.Checked; };
                 f.ShowDialog();
             }
         }

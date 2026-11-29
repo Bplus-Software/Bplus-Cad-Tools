@@ -99,7 +99,7 @@ namespace BPlus.LiveMap
         static void InsertTable(Document doc, List<LenRow> rows)
         {
             var ed = doc.Editor; var pr = ed.GetPoint(new PromptPointOptions(Ar.T("\nTable insertion point (top left): "))); if (pr.Status != PromptStatus.OK) return;
-            double th = Config.TextHeight; int n = rows.Count;
+            double th = Config.TextH(); int n = rows.Count;
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
@@ -128,7 +128,7 @@ namespace BPlus.LiveMap
 
         static int LabelCurves(Document doc, ObjectId[] ids, bool len, bool area)
         {
-            int n = 0; double th = Config.TextHeight;
+            int n = 0; double th = Config.TextH();
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
@@ -172,7 +172,7 @@ namespace BPlus.LiveMap
                 if (kr.Status != PromptStatus.OK && kr.Status != PromptStatus.None) return;
                 string m = kr.Status == PromptStatus.OK ? kr.StringResult : "Both";
                 int n = LabelCurves(doc, psr.Value.GetObjectIds(), m != "Area", m != "Length");
-                ed.WriteMessage("\n[B+] " + n + Ar.T(" label(s) placed on layer BP-LABEL (text height ") + N3(Config.TextHeight) + Ar.T(", change it in Settings). One UNDO removes them.\n"));
+                ed.WriteMessage("\n[B+] " + n + Ar.T(" label(s) placed on layer BP-LABEL (text height ") + N3(Config.TextH()) + Ar.T(", change it in Settings). One UNDO removes them.\n"));
             });
         }
 
@@ -196,7 +196,7 @@ namespace BPlus.LiveMap
                         }
                     tr.Commit();
                 }
-                int n = SurveyCad.Import(doc, pts, SurveyCad.LoadRules(), true, Config.TextHeight, true);
+                int n = SurveyCad.Import(doc, pts, SurveyCad.LoadRules(), true, Config.TextH(), true);
                 ed.WriteMessage("\n[B+] " + n + Ar.T(" point(s) made from vertices (repeated positions skipped), numbered from ") + sn.Value + Ar.T(". One UNDO removes them.\n"));
             });
         }
@@ -209,7 +209,7 @@ namespace BPlus.LiveMap
                 var doc = Doc; var ed = doc.Editor;
                 var psr = Sel.Get(ed, new PromptSelectionOptions { MessageForAdding = Ar.T("\nSelect points, polylines or lines to label with E, N") }, Ar.T("POINT,LWPOLYLINE,POLYLINE,LINE"));
                 if (psr.Status != PromptStatus.OK) return;
-                double th = Config.TextHeight; int n = 0; var seen = new HashSet<string>();
+                double th = Config.TextH(); int n = 0; var seen = new HashSet<string>();
                 using (doc.LockDocument())
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
@@ -253,7 +253,7 @@ namespace BPlus.LiveMap
                 catch (System.Exception e) { MessageBox.Show(Ar.T("Could not read the file: ") + e.Message, Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
                 var pts = new List<SurveyPoint>(); int lines = 0, no = 1;
                 foreach (var f in feats.Where(x => x.Kind == "Point")) { double x, y; cs.FromLonLat(f.Coords[0][0], f.Coords[0][1], out x, out y); pts.Add(new SurveyPoint { No = (no++).ToString(), E = x, N = y, Z = f.Coords[0][2], HasZ = true, Desc = f.Name }); }
-                if (pts.Count > 0) SurveyCad.Import(doc, pts, SurveyCad.LoadRules(), true, Config.TextHeight, true);
+                if (pts.Count > 0) SurveyCad.Import(doc, pts, SurveyCad.LoadRules(), true, Config.TextH(), true);
                 using (doc.LockDocument())
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
@@ -309,7 +309,7 @@ namespace BPlus.LiveMap
             ParseResult r;
             try { r = parse(File.ReadAllLines(path, Encoding.UTF8)); } catch (System.Exception e) { MessageBox.Show(Ar.T("Could not read the file: ") + e.Message, Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (r.Points.Count == 0) { MessageBox.Show(Ar.T("No coordinate records were found in this file.") + (r.Problems.Count > 0 ? "\n\n" + string.Join("\n", r.Problems.Take(5)) : ""), Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            int n = SurveyCad.Import(doc, r.Points, SurveyCad.LoadRules(), true, Config.TextHeight, true);
+            int n = SurveyCad.Import(doc, r.Points, SurveyCad.LoadRules(), true, Config.TextH(), true);
             doc.Editor.WriteMessage("\n[B+] " + label + Ar.T(": imported ") + n + Ar.T(" point(s)") + (r.Problems.Count > 0 ? Ar.T(", skipped ") + r.Problems.Count + Ar.T(" line(s)") : "") + Ar.T(". This reader is not verified against a real instrument file: compare a few points. Use ZOOM EXTENTS.\n"));
         }
         static void ExportText(string title, string filter, string name, Func<List<SurveyPoint>, string> fmt, string label)

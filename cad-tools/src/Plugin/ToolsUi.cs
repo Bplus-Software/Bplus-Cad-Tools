@@ -88,7 +88,7 @@ namespace BPlus.LiveMap
         {
             using (var f = Theme.Base("B+ CAD Tools - Auto leaders", 460, 548))
             {
-                var c = new LeaderChoice { TextH = Config.TextHeight };
+                var c = new LeaderChoice { TextH = Config.TextH() };
                 f.Controls.Add(Theme.Lbl(points + " point(s), " + total + " shape(s) (" + closed + " closed, " + (total - closed) + " open).", 16, 12, 420));
                 f.Controls.Add(Theme.Lbl("Put on the leader", 16, 44, 300));
                 string[] names = { "Length (m)  (shapes)", "Area (m\u00B2), closed shapes only", "Length and area, two lines", "Automatic: points = coordinates, closed = area, open = length", "Coordinates (E, N)  (points)" };

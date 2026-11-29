@@ -99,7 +99,7 @@ namespace BPlus.LiveMap
                 ed.WriteMessage(Ar.T("\n[B+] Sinks: ") + sinks.Count + Ar.T(" found, ") + ignored + Ar.T(" ignored as too small or shallow.\n"));
                 if (sinks.Count == 0) { System.Windows.Forms.MessageBox.Show(Ar.T("No sinks found with these limits (") + ignored + Ar.T(" smaller ones ignored)."), Ar.T("B+ CAD Tools")); return; }
                 if (!SinksUi.Result(sinks, ignored, note)) return;
-                int pn = 0, ln = 0, on = 0, lown = 0, arn = 0; double th = Config.TextHeight;
+                int pn = 0, ln = 0, on = 0, lown = 0, arn = 0; double th = Config.TextH();
                 using (doc.LockDocument())
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
@@ -114,7 +114,7 @@ namespace BPlus.LiveMap
                             foreach (var seg in new[] { new[] { -r, 0, r, 0 }, new[] { 0, -r, 0, r } }) { var ln2 = new Line(new Point3d(at.X + seg[0], at.Y + seg[1], at.Z), new Point3d(at.X + seg[2], at.Y + seg[3], at.Z)); ln2.SetDatabaseDefaults(doc.Database); ln2.LayerId = layLow; ms.AppendEntity(ln2); tr.AddNewlyCreatedDBObject(ln2, true); }
                             var zt = new DBText(); zt.SetDatabaseDefaults(doc.Database); zt.TextString = "Z " + s.LowZ.ToString("F3", CultureInfo.InvariantCulture); zt.Height = th; zt.Position = new Point3d(at.X + r * 1.3, at.Y - th * 0.5, at.Z); zt.LayerId = layLow; ms.AppendEntity(zt); tr.AddNewlyCreatedDBObject(zt, true); lown++;
                         }
-                        if (ch.Point) { var dp = new DBPoint(at) { LayerId = lay }; ms.AppendEntity(dp); tr.AddNewlyCreatedDBObject(dp, true); pn++; }
+                        if (ch.Point) { SurveyCad.PointStyle(false); var dp = new DBPoint(at) { LayerId = lay }; ms.AppendEntity(dp); tr.AddNewlyCreatedDBObject(dp, true); pn++; }
                         if (ch.Leader)
                         {
                             var inv = CultureInfo.InvariantCulture; string text = "S" + s.No + "\\PE " + s.E.ToString("F3", inv) + "  N " + s.N.ToString("F3", inv) + "\\PZ " + s.LowZ.ToString("F3", inv) + "  depth " + s.Depth.ToString("F3", inv) + " m";

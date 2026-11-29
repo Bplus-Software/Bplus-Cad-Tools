@@ -1,3 +1,4 @@
+using System;
 using BPlus.LiveMap.Core;
 
 namespace BPlus.LiveMap
@@ -18,6 +19,28 @@ namespace BPlus.LiveMap
         // "shared" = BPlus map server (default). "own" = the user's own Google key.
         public static bool SharedAvailable { get { return !Defaults.ServerUrl.Contains("@@"); } }
         public static bool UseOwnKey { get { if (!SharedAvailable) return true; return F.Get("mode", "shared") == "own"; } set { F.Set("mode", value ? "own" : "shared"); F.Save(); } }
+        /// <summary>"auto" (follows Civil 3D), "ar" or "en".</summary>
+        public static string Language { get { string v = F.Get("language", "auto"); return v == "ar" || v == "en" ? v : "auto"; } set { F.Set("language", value); F.Save(); Ar.Reset(); } }
+        /// <summary>Automatic text height: about 2.5 mm on paper at the annotation scale (see TextH).</summary>
+        public static bool AutoText { get { return F.GetInt("autoText", 1) == 1; } set { F.Set("autoText", value ? 1 : 0); F.Save(); } }
+        public static double PaperTextMm { get { double v; return double.TryParse(F.Get("paperTextMm", "2.5"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) && v > 0.3 && v <= 20 ? v : 2.5; } }
+        /// <summary>Text height for labels the tools create. Automatic: paper height x annotation scale (CANNOSCALE). With an unscaled drawing (1:1), about 0.8% of the current view height, rounded to 1, 2, 2.5 or 5.</summary>
+        public static double TextH()
+        {
+            if (!AutoText) return TextHeight;
+            try
+            {
+                var doc = Autodesk.AutoCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument; if (doc == null) return TextHeight;
+                double unit = DrawingCs.UnitToMetre(doc.Database); if (!(unit > 0)) unit = 1;
+                double ratio = PlotNaming.ParseScale(Convert.ToString(Autodesk.AutoCAD.ApplicationServices.Application.GetSystemVariable("CANNOSCALE")));
+                double h;
+                if (ratio > 1.0001) h = PaperTextMm * PlotNaming.DrawingUnitsPerPaperMm(ratio, unit);
+                else { double vh = doc.Editor.GetCurrentView().Height; h = vh > 0 ? Nice(vh * 0.008) : TextHeight; }
+                return h > 0 && !double.IsNaN(h) && !double.IsInfinity(h) ? Math.Min(h, 5000) : TextHeight;
+            }
+            catch { return TextHeight; }
+        }
+        static double Nice(double v) { double p = Math.Pow(10, Math.Floor(Math.Log10(v))); double m = v / p; double n = m < 1.5 ? 1 : m < 2.25 ? 2 : m < 3.5 ? 2.5 : m < 7 ? 5 : 10; return n * p; }
         public static string InstallToken { get { return F.Get("installToken", ""); } set { F.Set("installToken", value ?? ""); F.Save(); } }
         public static string ServerUrl { get { string o = F.Get("serverUrl", ""); return o.Length > 0 ? o : Defaults.ServerUrl; } }
         public static bool AutoUpdate { get { return F.GetInt("autoUpdate", 1) == 1; } set { F.Set("autoUpdate", value ? 1 : 0); F.Save(); } }
