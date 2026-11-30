@@ -11,10 +11,10 @@ namespace BPlus.LiveMap
         static string Sg(double v) { return (v >= 0 ? "+" : "-") + Math.Abs(v).ToString("F3", CultureInfo.InvariantCulture) + " m"; }
 
         // Returns null on cancel. PickMode true: pick A and B. Otherwise D holds the typed offsets.
-        public static bool Ask(int count, out bool pickMode, out double[] d)
+        public static bool Ask(int count, out int mode, out double[] d)
         {
-            pickMode = false; d = new double[3];
-            using (var f = Theme.Base("Shift selection", 520, 360))
+            mode = 0; d = new double[3];
+            using (var f = Theme.Base("Shift selection", 520, 480))
             {
                 f.Controls.Add(Theme.Lbl("Mode", 20, 14, 200, true));
                 var r1 = new RadioButton { Text = "Type the offsets", Left = 24, Top = 36, Width = 460, Height = 22, ForeColor = Theme.Text, Checked = true };
@@ -28,16 +28,21 @@ namespace BPlus.LiveMap
                     f.Controls.Add(Theme.Lbl(nm[i], 20 + i * 160, 154, 140, true));
                     tb[i] = new TextBox { Left = 20 + i * 160, Top = 176, Width = 140, Text = "0.000", BorderStyle = BorderStyle.FixedSingle }; Theme.Style(tb[i]); f.Controls.Add(tb[i]);
                 }
-                r2.CheckedChanged += (s, e) => { foreach (var t in tb) t.Enabled = !r2.Checked; };
-                f.Controls.Add(Theme.Lbl("Selected: " + count + " object" + (count == 1 ? "" : "s"), 20, 232, 300, true));
-                var info = new Label { Left = 20, Top = 258, Width = 480, Height = 20, ForeColor = Color.FromArgb(255, 150, 120), BackColor = Color.Transparent };
+                r1.CheckedChanged += (s, e) => { foreach (var t in tb) t.Enabled = r1.Checked; };
+                f.Controls.Add(Theme.Lbl("Orient plan", 20, 232, 300));
+                var r3 = new RadioButton { Text = "Orient by ONE point: distance, level and direction", Left = 24, Top = 256, Width = 470, Height = 22, ForeColor = Theme.Text };
+                var r4 = new RadioButton { Text = "Orient by SEVERAL points: real coordinates", Left = 24, Top = 282, Width = 470, Height = 22, ForeColor = Theme.Text };
+                f.Controls.Add(r3); f.Controls.Add(r4);
+                f.Controls.Add(Theme.Lbl("Orient plan keeps the plan size (scale = 1): only rotation and shift change.", 46, 308, 450, true));
+                f.Controls.Add(Theme.Lbl(Ar.T("Selected: ") + count + Ar.T(" object(s)"), 20, 340, 300, true));
+                var info = new Label { Left = 20, Top = 366, Width = 480, Height = 20, ForeColor = Color.FromArgb(255, 150, 120), BackColor = Color.Transparent };
                 f.Controls.Add(info);
-                var ok = Theme.Btn("Next", 300, 306, 100, true); var cancel = Theme.Btn("Cancel", 410, 306, 90);
-                bool good = false; bool pm = false; var dd = new double[3];
+                var ok = Theme.Btn("Next", 300, 426, 100, true); var cancel = Theme.Btn("Cancel", 410, 426, 90);
+                bool good = false; int pm = 0; var dd = new double[3];
                 ok.Click += (s, e) =>
                 {
-                    pm = r2.Checked;
-                    if (!pm)
+                    pm = r4.Checked ? 3 : r3.Checked ? 2 : r2.Checked ? 1 : 0;
+                    if (pm == 0)
                         for (int i = 0; i < 3; i++)
                             if (!double.TryParse(tb[i].Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out dd[i])) { info.Text = "Type numbers only in " + nm[i] + "."; return; }
                     good = true; f.DialogResult = DialogResult.OK;
@@ -45,7 +50,7 @@ namespace BPlus.LiveMap
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
                 f.Controls.Add(ok); f.Controls.Add(cancel); f.AcceptButton = ok; f.CancelButton = cancel;
                 f.ShowDialog();
-                pickMode = pm; d = dd; return good;
+                mode = pm; d = dd; return good;
             }
         }
 

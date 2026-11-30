@@ -242,9 +242,11 @@ namespace BPlus.LiveMap
             {
                 var doc = Doc; var ed = doc.Editor;
                 var psr = Sel.Get(ed, new PromptSelectionOptions { MessageForAdding = Ar.T("\nSelect objects to shift") }, null); if (psr.Status != PromptStatus.OK) return;
-                int cnt = psr.Value.Count; bool pick; double[] d;
-                if (!ShiftUi.Ask(cnt, out pick, out d)) return;
-                if (pick)
+                int cnt = psr.Value.Count; int mode; double[] d;
+                if (!ShiftUi.Ask(cnt, out mode, out d)) return;
+                if (mode == 2) { OrientPolar(doc, psr.Value.GetObjectIds()); return; }
+                if (mode == 3) { OrientSeveral(doc, psr.Value.GetObjectIds()); return; }
+                if (mode == 1)
                 {
                     var pa = ed.GetPoint(new PromptPointOptions(Ar.T("\nPick point A (from): "))); if (pa.Status != PromptStatus.OK) return;
                     var pbo = new PromptPointOptions(Ar.T("\nPick point B (to): ")) { UseBasePoint = true, BasePoint = pa.Value, UseDashedLine = true };
