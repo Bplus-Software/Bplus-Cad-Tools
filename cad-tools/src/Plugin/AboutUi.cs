@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace BPlus.LiveMap
 {
-    /// <summary>About page: version, "My programs" list, and calm buttons that open mail, Facebook, YouTube outside AutoCAD.</summary>
+    /// <summary>About page: version and calm buttons that open mail, Facebook, YouTube outside AutoCAD.</summary>
     static class AboutUi
     {
         const string Mail = "mailto:basem.sadoun@gmail.com", Facebook = "https://www.facebook.com/share/1Dc1WUNHUF/", YouTube = "https://youtube.com/@basem.sadoun";
@@ -21,22 +21,13 @@ namespace BPlus.LiveMap
 
         public static void Show()
         {
-            string[][] apps = {
-                new[] { "B+ Media Player", "Windows and Android", Org + "/Bplus-media-player" },
-                new[] { "B+ Offline Share", "Windows and Android", Org + "/Bplus-Offline-Share" },
-                new[] { "B+ Windows Tweaks", "Windows", Org + "/Bplus-windows-tweaks" },
-                new[] { "B+ Downloader", "Android", Org + "/Bplus-Downloader" },
-                new[] { "B+ CAD Tools", "Windows: AutoCAD and Civil 3D", Org + "/Bplus-Cad-Tools" } };
-            using (var f = Theme.Base("About B+ CAD Tools", 520, 430))
+            using (var f = Theme.Base("About B+ CAD Tools", 520, 260))
             {
                 int y = 16;
                 f.Controls.Add(new Label { Text = "B+ CAD Tools " + App.Version, Left = 20, Top = y, Width = 480, Height = 26, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = Theme.Text, BackColor = Color.Transparent }); y += 30;
                 f.Controls.Add(Theme.Lbl("Early experimental version for AutoCAD and Civil 3D 2021 to 2026.", 20, y, 480, true)); y += 22;
                 f.Controls.Add(Link("Updates: github.com/Bplus-Software/Bplus-Cad-Tools", Org + "/Bplus-Cad-Tools", 20, y, 480)); y += 22;
-                f.Controls.Add(Theme.Lbl("Settings and log: " + Paths.Dir, 20, y, 480, true)); y += 34;
-                f.Controls.Add(new Label { Text = Ar.T("My programs"), Left = 20, Top = y, Width = 480, Height = 22, Font = new Font("Segoe UI", 10f, FontStyle.Bold), ForeColor = Theme.Text, BackColor = Color.Transparent }); y += 26;
-                foreach (var a in apps) { f.Controls.Add(Link(a[0], a[2], 28, y, 190)); f.Controls.Add(Theme.Lbl(a[1], 224, y, 280, true)); y += 24; }
-                y += 12;
+                f.Controls.Add(Theme.Lbl("Settings and log: " + Paths.Dir, 20, y, 480, true)); y += 30;
                 f.Controls.Add(Theme.Lbl("Please pray for my father (Helmi Saadoun): mercy and forgiveness.", 20, y, 480, true)); y += 32;
                 var b1 = Theme.Btn("Mail me", 20, y, 110); var b2 = Theme.Btn("Facebook page", 140, y, 110); var b3 = Theme.Btn("YouTube channel", 260, y, 110); var b4 = Theme.Btn("GitHub page", 380, y, 110);
                 b1.Click += (s, e) => Open(Mail); b2.Click += (s, e) => Open(Facebook); b3.Click += (s, e) => Open(YouTube); b4.Click += (s, e) => Open(Org);

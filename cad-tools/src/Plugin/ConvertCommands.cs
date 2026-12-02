@@ -42,6 +42,19 @@ namespace BPlus.LiveMap
             return used;
         }
 
+        /// <summary>Creates a COGO point and lets Civil 3D give it the next free number. Returns an error text or null.</summary>
+        public static string AddNext(Database db, Point3d loc)
+        {
+            try
+            {
+                var col = Cogo(db); var add = col.GetType().GetMethod("Add", new[] { typeof(Point3d), typeof(bool) });
+                if (add == null) return "This Civil 3D version has no CogoPoints.Add(point, bool).";
+                add.Invoke(col, new object[] { loc, true }); return null;
+            }
+            catch (TargetInvocationException e) { return (e.InnerException ?? e).Message; }
+            catch (Exception e) { return e.Message; }
+        }
+
         /// <summary>Creates a COGO point with the given number. Returns an error text or null.</summary>
         public static string Add(Database db, Transaction tr, ConvItem it)
         {
