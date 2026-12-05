@@ -27,7 +27,7 @@ namespace BPlus.LiveMap
                     return (string.IsNullOrEmpty(cs) ? "geographic data without a system" : Readable(cs)) + "  (" + g.TypeOfCoordinates + ")";
                 }
             }
-            catch (System.Exception e) { Log.Write("AssignCs.Describe: " + e.Message); return "could not be read"; }
+            catch (System.Exception e) { Log.Write("AssignCs.Describe: " + e.Message); return "geographic data is in the drawing but cannot be read; setting a system will replace it"; }
         }
 
         /// <summary>A short readable name for the stored system: a library id as is; an XML definition parsed into name / code / EPSG.</summary>
@@ -96,8 +96,8 @@ namespace BPlus.LiveMap
                             if (z) sc += 3;
                         }
                         if (hay.Contains("ITRF") || hay.Contains("GRF")) sc += 1;
-                        k.Score = sc; k.NameMatch = key != null && hay.Contains(key) && (zone == "" || System.Text.RegularExpressions.Regex.IsMatch(hay, @"(?<![0-9])0?" + zone + @"(?![0-9])"));
-                        if (sc >= 4) res.Add(k);
+                        if (CsPick.IsDeprecated(k.Desc)) sc -= 20; k.Score = sc; k.NameMatch = key != null && hay.Contains(key) && (zone == "" || System.Text.RegularExpressions.Regex.IsMatch(hay, @"(?<![0-9])0?" + zone + @"(?![0-9])"));
+                        if (sc >= 4) res.Add(k); else if (sc >= -16 && CsPick.IsDeprecated(k.Desc) && sc + 20 >= 4) res.Add(k);
                     }
                     finally { try { c.Dispose(); } catch { } }
                 }
@@ -155,21 +155,59 @@ namespace BPlus.LiveMap
             System.IO.File.WriteAllText(path, sb.ToString()); return path;
         }
 
-        /// <summary>The library system with this EPSG number, or null (also null when the library cannot be read).</summary>
+        /// <summary>IDs of other library entries with the same EPSG number, in the order to try after the one FindByEpsg returned.</summary>
+        public static List<string> Alternatives = new List<string>();
+
+        /// <summary>The best library system with this EPSG number (current entries before deprecated duplicates), or null (also null when the library cannot be read). The others are kept in Alternatives.</summary>
         public static GeoCoordinateSystem FindByEpsg(int epsg, out string problem)
         {
-            problem = null; GeoCoordinateSystem found = null;
+            problem = null; Alternatives = new List<string>(); GeoCoordinateSystem found = null;
             try
             {
-                var all = GeoCoordinateSystem.CreateAll();
-                foreach (var cs in all) { bool hit = false; try { hit = cs.EPSGcode == epsg; } catch { } if (hit && found == null) found = cs; else { try { cs.Dispose(); } catch { } } }
+                var hits = new List<string[]>();
+                foreach (var cs in GeoCoordinateSystem.CreateAll())
+                {
+                    try { bool hit = false; try { hit = cs.EPSGcode == epsg; } catch { } if (hit) hits.Add(new[] { P(() => cs.ID), P(() => cs.Description) }); }
+                    finally { try { cs.Dispose(); } catch { } }
+                }
+                var order = CsPick.Order(hits);
+                if (order.Count > 0)
+                {
+                    Log.Write("AssignCs: EPSG " + epsg + " library entries in try order: " + string.Join(", ", order.Select(i => hits[i][0] + (CsPick.IsDeprecated(hits[i][1]) ? " (deprecated)" : ""))));
+                    foreach (var i in order.Skip(1)) Alternatives.Add(hits[i][0]);
+                    try { found = GeoCoordinateSystem.Create(hits[order[0]][0]); } catch (System.Exception e) { Log.Write("AssignCs create " + hits[order[0]][0] + ": " + e.Message); }
+                }
             }
             catch (System.Exception e) { problem = e.Message; Log.Write("AssignCs library: " + e.Message); }
             return found;
         }
 
-        /// <summary>Sets the system on the drawing. Returns null when done, else the reason it was not.</summary>
-        public static string Apply(Document doc, GeoCoordinateSystem lib)
+        /// <summary>Sets the system on the drawing. Tries the given entry, then the alternatives with the same EPSG; each by its library ID first and then by its XML definition.
+        /// Every try is checked by reading the value back; a try that fails leaves the drawing as it was. Returns null when done, else the reason it was not.</summary>
+        public static string Apply(Document doc, GeoCoordinateSystem lib, IList<string> alternatives = null)
+        {
+            var ids = new List<string>(); string first = null; try { first = lib.ID; } catch { }
+            if (!string.IsNullOrEmpty(first)) ids.Add(first); if (alternatives != null) foreach (var a in alternatives) if (!ids.Contains(a)) ids.Add(a);
+            if (ids.Count == 0) return "the library entry has no ID";
+            var errs = new List<string>(); bool hadGeo = false; try { hadGeo = !doc.Database.GeoDataObject.IsNull; } catch { }
+            Log.Write("AssignCs.Apply: " + AcApp.Version + ", drawing units " + doc.Database.Insunits + ", drawing already has geographic data: " + hadGeo + ", trying " + string.Join(", ", ids));
+            foreach (var id in ids)
+            {
+                var forms = new List<string[]> { new[] { id, "ID" } };
+                try { using (var c = GeoCoordinateSystem.Create(id)) { string x = c.XmlRepresentation; if (!string.IsNullOrWhiteSpace(x)) forms.Add(new[] { x, "XML" }); } } catch (System.Exception ex) { Log.Write("AssignCs: entry " + id + " cannot be opened: " + ex.Message); errs.Add(id + ": cannot be opened (" + ex.Message + ")"); continue; }
+                foreach (var f in forms)
+                {
+                    string e = ApplyOne(doc, f[0], id);
+                    if (e == null) { Log.Write("AssignCs: set " + id + " by " + f[1] + (errs.Count > 0 ? " after " + string.Join("; ", errs) : "")); return null; }
+                    Log.Write("AssignCs: " + id + " by " + f[1] + " refused: " + e); errs.Add(id + " by " + f[1] + ": " + e);
+                }
+            }
+            return "Autodesk refused " + (ids.Count == 1 ? "the library entry " : "all " + ids.Count + " library entries ") + string.Join(", ", ids) + " (" + errs[0].Substring(errs[0].IndexOf(": ") + 2) + "). The drawing was left as it was. Use \"Only in B+ tools\" or \"Save definition file\".";
+        }
+
+        static bool Same(string stored, string expectedId) { return !string.IsNullOrWhiteSpace(stored) && (stored.Trim().Equals(expectedId, StringComparison.OrdinalIgnoreCase) || stored.IndexOf(expectedId, StringComparison.OrdinalIgnoreCase) >= 0 || stored.TrimStart().StartsWith("<")); }
+
+        static string ApplyOne(Document doc, string csValue, string expectedId)
         {
             var db = doc.Database;
             try
@@ -177,24 +215,42 @@ namespace BPlus.LiveMap
                 using (doc.LockDocument())
                 {
                     double cx = 0, cy = 0; try { var a = db.Extmin; var b = db.Extmax; if (b.X > a.X && Math.Abs(b.X) < 1e9) { cx = (a.X + b.X) / 2; cy = (a.Y + b.Y) / 2; } } catch { }
+                    var units = UnitsValue.Meters; try { if (db.Insunits != UnitsValue.Undefined) units = db.Insunits; } catch { }
                     if (db.GeoDataObject.IsNull)
                     {
-                        var gd = new GeoLocationData(); gd.BlockTableRecordId = SymbolUtilityServices.GetBlockModelSpaceId(db); gd.PostToDb();
+                        // everything is set BEFORE it is posted, so a refused system leaves no half-written object behind
+                        var gd = new GeoLocationData(); gd.BlockTableRecordId = SymbolUtilityServices.GetBlockModelSpaceId(db);
+                        gd.TypeOfCoordinates = TypeOfCoordinates.CoordinateTypeGrid; gd.CoordinateSystem = csValue;
+                        gd.DesignPoint = new Point3d(cx, cy, 0); gd.ReferencePoint = new Point3d(cx, cy, 0);
+                        try { gd.HorizontalUnits = units; } catch { }
+                        try { gd.ScaleEstimationMethod = ScaleEstimationMethod.ScaleEstMethodUnity; } catch { }
+                        gd.PostToDb();
+                        string back = null; try { using (var tr = db.TransactionManager.StartOpenCloseTransaction()) back = ((GeoLocationData)tr.GetObject(db.GeoDataObject, OpenMode.ForRead)).CoordinateSystem; } catch (System.Exception ex) { Log.Write("AssignCs read-back: " + ex.Message); }
+                        if (!Same(back, expectedId))
+                        {
+                            try { using (var tr = db.TransactionManager.StartTransaction()) { var o = tr.GetObject(db.GeoDataObject, OpenMode.ForWrite); o.Erase(); tr.Commit(); } } catch (System.Exception ex) { Log.Write("AssignCs could not remove the new geographic data: " + ex.Message); }
+                            return "the value was not kept (read back: " + (back ?? "nothing") + ")";
+                        }
                     }
-                    using (var tr = db.TransactionManager.StartTransaction())
+                    else using (var tr = db.TransactionManager.StartTransaction())
                     {
                         var g = (GeoLocationData)tr.GetObject(db.GeoDataObject, OpenMode.ForWrite);
-                        g.TypeOfCoordinates = TypeOfCoordinates.CoordinateTypeGrid;
-                        g.CoordinateSystem = lib.ID;
-                        g.DesignPoint = new Point3d(cx, cy, 0); g.ReferencePoint = new Point3d(cx, cy, 0);
-                        try { g.HorizontalUnits = db.Insunits == UnitsValue.Undefined ? UnitsValue.Meters : db.Insunits; } catch { }
-                        try { g.ScaleEstimationMethod = ScaleEstimationMethod.ScaleEstMethodUnity; } catch { }
-                        tr.Commit();
+                        try
+                        {
+                            g.TypeOfCoordinates = TypeOfCoordinates.CoordinateTypeGrid;
+                            g.CoordinateSystem = csValue;
+                            g.DesignPoint = new Point3d(cx, cy, 0); g.ReferencePoint = new Point3d(cx, cy, 0);
+                            try { g.HorizontalUnits = units; } catch { }
+                            try { g.ScaleEstimationMethod = ScaleEstimationMethod.ScaleEstMethodUnity; } catch { }
+                            string back = g.CoordinateSystem; if (!Same(back, expectedId)) throw new InvalidOperationException("the value was not kept (read back: " + (back ?? "nothing") + ")");
+                            tr.Commit();
+                        }
+                        catch { tr.Abort(); throw; }
                     }
                 }
                 return null;
             }
-            catch (System.Exception e) { Log.Write("AssignCs.Apply: " + e); return e.Message; }
+            catch (System.Exception e) { Log.Write("AssignCs.ApplyOne " + expectedId + ": " + e); return e.Message; }
         }
 
         /// <summary>Shows the choice. 0 = cancel, 1 = use only in B+ tools, 2 = also set on the drawing (done), 3 = set and objects moved.</summary>
@@ -260,7 +316,7 @@ namespace BPlus.LiveMap
                 {
                     if (mv.Checked && MessageBox.Show(f, Ar.T("Move ") + movable + Ar.T(" object(s) from EPSG:") + src.Epsg + Ar.T(" to EPSG:") + chosen.Epsg + Ar.T("?\r\n\r\nHave you saved a backup copy?"), Ar.T("B+ CAD Tools"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                     if (mv.Checked) { try { Commands.MoveAllModel(doc, src, chosen); } catch (System.Exception ex) { Log.Write("MoveAllModel: " + ex); MessageBox.Show(f, "Objects not moved: " + ex.Message, "B+ CAD Tools"); return; } }
-                    var err = Apply(doc, lib); if (err == null) { res = mv.Checked ? 3 : 2; f.DialogResult = DialogResult.OK; } else MessageBox.Show(f, (mv.Checked ? Ar.T("The objects were moved but the drawing setting was NOT changed: ") : Ar.T("Not changed: ")) + err, Ar.T("B+ CAD Tools"));
+                    var err = Apply(doc, lib, picked == null ? Alternatives : null); if (err == null) { res = mv.Checked ? 3 : 2; f.DialogResult = DialogResult.OK; } else MessageBox.Show(f, (mv.Checked ? Ar.T("The objects were moved but the drawing setting was NOT changed: ") : Ar.T("Not changed: ")) + err, Ar.T("B+ CAD Tools"));
                 };
                 only.Click += (s, e) => { res = 1; f.DialogResult = DialogResult.OK; }; cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel; f.CancelButton = cancel;
                 f.Controls.AddRange(new Control[] { set, only, save, cancel }); AcApp.ShowModalDialog(f);
