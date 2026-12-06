@@ -205,7 +205,9 @@ namespace BPlus.LiveMap
             return "Autodesk refused " + (ids.Count == 1 ? "the library entry " : "all " + ids.Count + " library entries ") + string.Join(", ", ids) + " (" + errs[0].Substring(errs[0].IndexOf(": ") + 2) + "). The drawing was left as it was. Use \"Only in B+ tools\" or \"Save definition file\".";
         }
 
-        static bool Same(string stored, string expectedId) { return !string.IsNullOrWhiteSpace(stored) && (stored.Trim().Equals(expectedId, StringComparison.OrdinalIgnoreCase) || stored.IndexOf(expectedId, StringComparison.OrdinalIgnoreCase) >= 0 || stored.TrimStart().StartsWith("<")); }
+        static string Squash(string x) { return new string((x ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray()); }
+        /// <summary>The value read back is the one that was written (XML) or names the entry (ID). Anything else is a failure.</summary>
+        static bool Same(string stored, string written, string expectedId) { if (string.IsNullOrWhiteSpace(stored)) return false; if (Squash(stored) == Squash(written)) return true; return stored.IndexOf(expectedId, StringComparison.OrdinalIgnoreCase) >= 0; }
 
         static string ApplyOne(Document doc, string csValue, string expectedId)
         {
@@ -226,7 +228,7 @@ namespace BPlus.LiveMap
                         try { gd.ScaleEstimationMethod = ScaleEstimationMethod.ScaleEstMethodUnity; } catch { }
                         gd.PostToDb();
                         string back = null; try { using (var tr = db.TransactionManager.StartOpenCloseTransaction()) back = ((GeoLocationData)tr.GetObject(db.GeoDataObject, OpenMode.ForRead)).CoordinateSystem; } catch (System.Exception ex) { Log.Write("AssignCs read-back: " + ex.Message); }
-                        if (!Same(back, expectedId))
+                        if (!Same(back, csValue, expectedId))
                         {
                             try { using (var tr = db.TransactionManager.StartTransaction()) { var o = tr.GetObject(db.GeoDataObject, OpenMode.ForWrite); o.Erase(); tr.Commit(); } } catch (System.Exception ex) { Log.Write("AssignCs could not remove the new geographic data: " + ex.Message); }
                             return "the value was not kept (read back: " + (back ?? "nothing") + ")";
@@ -242,7 +244,7 @@ namespace BPlus.LiveMap
                             g.DesignPoint = new Point3d(cx, cy, 0); g.ReferencePoint = new Point3d(cx, cy, 0);
                             try { g.HorizontalUnits = units; } catch { }
                             try { g.ScaleEstimationMethod = ScaleEstimationMethod.ScaleEstMethodUnity; } catch { }
-                            string back = g.CoordinateSystem; if (!Same(back, expectedId)) throw new InvalidOperationException("the value was not kept (read back: " + (back ?? "nothing") + ")");
+                            string back = g.CoordinateSystem; if (!Same(back, csValue, expectedId)) throw new InvalidOperationException("the value was not kept (read back: " + (back ?? "nothing") + ")");
                             tr.Commit();
                         }
                         catch { tr.Abort(); throw; }

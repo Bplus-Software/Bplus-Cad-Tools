@@ -6,7 +6,7 @@ using Xunit;
 
 public class InstallTests
 {
-    static MemoryStream Zip(bool withDll, bool evil = false)
+    static MemoryStream Zip(bool withDll, bool evil = false, bool extra = false)
     {
         var ms = new MemoryStream();
         using (var z = new ZipArchive(ms, ZipArchiveMode.Create, true))
@@ -14,6 +14,7 @@ public class InstallTests
             Put(z, "PackageContents.xml", "<ApplicationPackage><Components><ComponentEntry ModuleName=\"./Contents/net48/a.dll\"/></Components></ApplicationPackage>");
             if (withDll) Put(z, "Contents/net48/a.dll", "x");
             if (evil) Put(z, "../evil.txt", "x");
+            if (extra) { Put(z, "Contents/net48/b.dll", "x"); Put(z, "Contents/net48/zz.dll", "x"); }
         }
         ms.Position = 0; return ms;
     }
@@ -61,6 +62,16 @@ public class InstallTests
         try { Install(Zip(true), t); } finally { InstallLogic.ForceDirSwapFail = false; }
         Assert.Equal("x", File.ReadAllText(Path.Combine(t, "Contents", "net48", "a.dll")));
         Assert.False(Directory.Exists(t + ".new")); Assert.False(Directory.Exists(t + ".old"));
+    }
+    [Fact] public void FailureHalfWayPutsOldFilesBack()
+    {
+        var t = Tmp(); Install(Zip(true), t);
+        string a = Path.Combine(t, "Contents", "net48", "a.dll"), b = Path.Combine(t, "Contents", "net48", "b.dll"), zz = Path.Combine(t, "Contents", "net48", "zz.dll");
+        File.WriteAllText(a, "OLD-A"); File.WriteAllText(b, "OLD-B"); Directory.CreateDirectory(zz); File.WriteAllText(Path.Combine(zz, "keep.txt"), "k");   // a folder where a file must go: that file can never be replaced
+        InstallLogic.ForceDirSwapFail = true;
+        try { Assert.ThrowsAny<Exception>(() => Install(Zip(true, false, true), t)); } finally { InstallLogic.ForceDirSwapFail = false; }
+        Assert.Equal("OLD-A", File.ReadAllText(a)); Assert.Equal("OLD-B", File.ReadAllText(b)); Assert.True(File.Exists(Path.Combine(zz, "keep.txt")));
+        Assert.False(Directory.Exists(t + ".rb"));
     }
     [Fact] public void LeftoverNewFolderIsCleared()
     {
