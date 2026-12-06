@@ -6,6 +6,7 @@ namespace BPlus.LiveMap
     static class Config
     {
         static KvFile F = new KvFile(Paths.Settings);
+        static Config() { if (!string.IsNullOrEmpty(F.LoadNote)) Log.Write("Settings: " + F.LoadNote); }
         public static MapKind Kind
         {
             get { switch (F.Get("kind", "satellite")) { case "roadmap": return MapKind.Roadmap; case "hybrid": return MapKind.Hybrid; default: return MapKind.Satellite; } }

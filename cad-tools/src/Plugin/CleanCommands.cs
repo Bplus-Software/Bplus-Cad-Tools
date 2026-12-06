@@ -154,7 +154,7 @@ namespace BPlus.LiveMap
                 if (Convert.ToInt32(AcApp.GetSystemVariable("DBMOD")) != 0)
                 {
                     var r = MessageBox.Show(Ar.T("This drawing has unsaved changes. Save it first so the backup and the size comparison are correct?"), Ar.T("B+ CAD Tools - Clean drawing"), MessageBoxButtons.YesNoCancel);
-                    if (r == DialogResult.Cancel) return; if (r == DialogResult.Yes) db.SaveAs(doc.Name, true, DwgVersion.Current, db.SecurityParameters);
+                    if (r != DialogResult.Yes) { if (r == DialogResult.No) MessageBox.Show(Ar.T("Nothing was cleaned. Cleaning saves over the drawing, and a backup made from the file on disk would not contain your unsaved changes. Save the drawing (QSAVE) and run it again."), Ar.T("B+ CAD Tools - Clean drawing")); return; } db.SaveAs(doc.Name, true, DwgVersion.Current, db.SecurityParameters);
                 }
                 long before = new FileInfo(doc.Name).Length; string backup = null;
                 if (st.Backup)

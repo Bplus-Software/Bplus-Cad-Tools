@@ -21,8 +21,8 @@ namespace BPlus.LiveMap
         public static PlotLists Read()
         {
             var l = new PlotLists(); var psv = PlotSettingsValidator.Current;
-            try { foreach (string d in psv.GetPlotDeviceList()) l.Devices.Add(d); } catch { }
-            try { foreach (string s in psv.GetPlotStyleSheetList()) l.Styles.Add(s); } catch { }
+            try { foreach (string d in psv.GetPlotDeviceList()) l.Devices.Add(d); } catch (System.Exception ex) { Log.Write("BPPLOT: printer list not read: " + ex.Message); }
+            try { foreach (string s in psv.GetPlotStyleSheetList()) l.Styles.Add(s); } catch (System.Exception ex) { Log.Write("BPPLOT: plot style list not read: " + ex.Message); }
             return l;
         }
         /// <summary>(canonical name, local name) for each paper size of a device.</summary>

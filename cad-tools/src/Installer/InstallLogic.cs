@@ -94,20 +94,47 @@ namespace BPlus.LiveMap.Setup
                 catch (Exception e) { swapErr = e; log("Folder swap attempt " + (i + 1) + " failed: " + e.Message); System.Threading.Thread.Sleep(700); }
             }
             log("Falling back to file-by-file update because: " + swapErr.Message);
-            string stamp = ".old-bp";
-            foreach (var src in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories))
+            string stamp = ".old-bp"; string rb = target + ".rb";
+            DeleteTree(rb); Directory.CreateDirectory(rb);
+            // every change is recorded so a failure half way puts the old files back (no mixed old/new install)
+            var done = new System.Collections.Generic.List<string[]>(); // dest, aside (or ""), copy of the old file (or "")
+            try
             {
-                string rel = src.Substring(tmp.Length).TrimStart(Path.DirectorySeparatorChar, '/');
-                string dest = Path.Combine(target, rel); Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                try { File.Copy(src, dest, true); continue; } catch (Exception) { }
-                try
+                foreach (var src in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories))
                 {
-                    if (File.Exists(dest + stamp)) Try(() => File.Delete(dest + stamp));
-                    string aside = File.Exists(dest + stamp) ? dest + "." + Guid.NewGuid().ToString("N").Substring(0, 6) + stamp : dest + stamp;
-                    File.Move(dest, aside); File.Copy(src, dest, true); log("Replaced locked file " + rel + " (old one renamed aside)");
+                    string rel = src.Substring(tmp.Length).TrimStart(Path.DirectorySeparatorChar, '/');
+                    string dest = Path.Combine(target, rel); Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                    string keep = ""; if (File.Exists(dest)) { keep = Path.Combine(rb, rel); Directory.CreateDirectory(Path.GetDirectoryName(keep)); try { File.Copy(dest, keep, true); } catch { keep = ""; } }
+                    try { File.Copy(src, dest, true); done.Add(new[] { dest, "", keep }); continue; } catch (Exception) { }
+                    try
+                    {
+                        if (File.Exists(dest + stamp)) Try(() => File.Delete(dest + stamp));
+                        string aside = File.Exists(dest + stamp) ? dest + "." + Guid.NewGuid().ToString("N").Substring(0, 6) + stamp : dest + stamp;
+                        File.Move(dest, aside); done.Add(new[] { dest, aside, keep }); File.Copy(src, dest, true); log("Replaced locked file " + rel + " (old one renamed aside)");
+                    }
+                    catch (Exception e2) { throw new LockedException("A file of the installed version is locked: " + rel + " (" + e2.Message + ")"); }
                 }
-                catch (Exception e2) { throw new LockedException("A file of the installed version is locked: " + rel + " (" + e2.Message + ")"); }
             }
+            catch
+            {
+                int back = 0, lost = 0;
+                for (int i = done.Count - 1; i >= 0; i--)
+                {
+                    var d = done[i];
+                    try
+                    {
+                        if (d[1].Length > 0) { if (File.Exists(d[0])) File.Delete(d[0]); File.Move(d[1], d[0]); }
+                        else if (d[2].Length > 0) File.Copy(d[2], d[0], true);
+                        else if (File.Exists(d[0])) File.Delete(d[0]);
+                        back++;
+                    }
+                    catch (Exception e3) { lost++; log("Could not put back " + d[0] + ": " + e3.Message); }
+                }
+                log("Update stopped: " + back + " file(s) put back to the old version" + (lost > 0 ? ", " + lost + " could not be put back" : "") + ".");
+                if (lost == 0) DeleteTree(rb);
+                throw;
+            }
+            DeleteTree(rb);
             DeleteTree(tmp);
             log("Installed to " + target + " (file-by-file). The new version loads at the next AutoCAD start.");
         }

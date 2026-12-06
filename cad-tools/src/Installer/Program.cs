@@ -34,14 +34,14 @@ namespace BPlus.LiveMap.Setup
             [" (Your earlier drawings are not reopened.)"] = " (لن تُعاد رسوماتك السابقة).",
             ["\n\nYou will see a B+ CAD Tools tab. Type BPCHECK to check the install."] = "\n\nسترى تبويب B+ CAD Tools. اكتب BPCHECK لفحص التثبيت.",
             [".\n\nRestart AutoCAD or Civil 3D. You will see a B+ CAD Tools tab. Type BPCHECK to check the install.\nInstall log: "] = ".\n\nأعد تشغيل AutoCAD أو Civil 3D. سترى تبويب B+ CAD Tools. اكتب BPCHECK لفحص التثبيت.\nسجل التثبيت: ",
-            ["Install failed:\n"] = "فشل التثبيت:\n",
+            ["Uninstall failed:\n"] = "فشل الإزالة:\n",["\n\nClose AutoCAD and Civil 3D completely, then run it again.\n\nLog: "] = "\n\nأغلق AutoCAD وCivil 3D تمامًا ثم شغّل المثبّت تاني.\n\nالسجل: ",["The update was not installed because AutoCAD was still open. Your current version is unchanged."] = "لم يتم تثبيت التحديث لأن AutoCAD كان لسه مفتوح. نسختك الحالية زي ما هي.",["Install failed:\n"] = "فشل التثبيت:\n",
             ["\n\nLog: "] = "\n\nالسجل: " };
         static string Tr(string en) { string v; if (!System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("ar", StringComparison.OrdinalIgnoreCase)) return en; return Ar.TryGetValue(en, out v) ? v : en; }
         const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\BPlusCadTools", LegacyUninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\BPlusLiveMap";
         static string LogPath { get { string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BPlus", "LiveMap"); Directory.CreateDirectory(d); return Path.Combine(d, "install-log.txt"); } }
         static void Log(string m) { try { File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + m + Environment.NewLine); } catch { } }
 
-        const string Version = "0.4.41";
+        const string Version = "0.4.42";
 
         sealed class WaitForm : Form
         {
@@ -106,7 +106,8 @@ namespace BPlus.LiveMap.Setup
                 string target = InstallLogic.DefaultTarget();
                 if (un)
                 {
-                    InstallLogic.Uninstall(target, Log); InstallLogic.Uninstall(InstallLogic.LegacyTarget(), Log);
+                    try { InstallLogic.Uninstall(target, Log); InstallLogic.Uninstall(InstallLogic.LegacyTarget(), Log); }
+                    catch (Exception ux) { Log("UNINSTALL FAILED: " + ux); if (!silent) MessageBox.Show(Tr("Uninstall failed:\n") + ux.Message + Tr("\n\nClose AutoCAD and Civil 3D completely, then run it again.\n\nLog: ") + LogPath, "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Error); return 2; }
                     try { Registry.CurrentUser.DeleteSubKeyTree(UninstKey, false); Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstKey, false); } catch { }
                     if (!silent) MessageBox.Show(Tr("B+ CAD Tools was removed. Your Google key and settings were kept in ") + Path.GetDirectoryName(LogPath) + Tr(".\nRestart AutoCAD."), "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
@@ -130,7 +131,7 @@ namespace BPlus.LiveMap.Setup
                     }
                 }
                 catch (Exception e) { Log("Reopen list: " + e.Message); }
-                if (!silent) { if (confirmed) System.Threading.Thread.Sleep(1500); if (!CloseCad(reopen)) { Log("Cancelled while waiting for AutoCAD to close."); return 1; } }
+                if (!silent) { if (confirmed) System.Threading.Thread.Sleep(1500); if (!CloseCad(reopen)) { Log("Cancelled while waiting for AutoCAD to close."); MessageBox.Show(Tr("The update was not installed because AutoCAD was still open. Your current version is unchanged."), "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Information); return 1; } }
                 Log("Install started. Installer " + Assembly.GetExecutingAssembly().GetName().Version + ", OS " + Environment.OSVersion);
                 InstallLogic.RemoveLegacy(InstallLogic.LegacyTarget(), Log);
                 try { Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstKey, false); } catch { }

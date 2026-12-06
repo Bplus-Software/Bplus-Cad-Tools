@@ -12,17 +12,26 @@ namespace BPlus.LiveMap.Core
         public KvFile(string path)
         {
             _path = path;
-            try { if (File.Exists(path)) foreach (var line in File.ReadAllLines(path)) { int i = line.IndexOf('='); if (i > 0) _d[line.Substring(0, i).Trim()] = line.Substring(i + 1).Trim(); } } catch { }
+            if (!TryRead(path) && File.Exists(path + ".bak")) { _d.Clear(); if (TryRead(path + ".bak")) LoadNote = "The settings file could not be read; the last good copy (.bak) was used."; }
+        }
+        /// <summary>Set when the settings file was unreadable or empty (so the caller can log it).</summary>
+        public string LoadNote = "";
+        bool TryRead(string p)
+        {
+            try { if (!File.Exists(p)) return true; foreach (var line in File.ReadAllLines(p)) { int i = line.IndexOf('='); if (i > 0) _d[line.Substring(0, i).Trim()] = line.Substring(i + 1).Trim(); } return _d.Count > 0 || new FileInfo(p).Length == 0 ? _d.Count > 0 : true; }
+            catch (Exception e) { LoadNote = "The settings file could not be read (" + e.Message + ")."; return false; }
         }
         public string Get(string k, string def = "") { string v; return _d.TryGetValue(k, out v) ? v : def; }
         public int GetInt(string k, int def) { int v; return int.TryParse(Get(k), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : def; }
         public void Set(string k, string v) { _d[k] = v; }
         public void Set(string k, int v) { _d[k] = v.ToString(CultureInfo.InvariantCulture); }
+        /// <summary>Written to a temporary file first and swapped in, with one .bak kept, so a crash or full disk cannot leave a half-written settings file.</summary>
         public void Save()
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path));
             var lines = new List<string>(); foreach (var kv in _d) lines.Add(kv.Key + "=" + kv.Value);
-            File.WriteAllLines(_path, lines);
+            string tmp = _path + ".tmp"; File.WriteAllLines(tmp, lines);
+            if (File.Exists(_path)) { try { File.Copy(_path, _path + ".bak", true); } catch { } File.Replace(tmp, _path, null); } else File.Move(tmp, _path);
         }
     }
 
