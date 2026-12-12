@@ -37,7 +37,7 @@ namespace BPlus.LiveMap
 
         static List<LenRow> LenRows(Document doc, ObjectId[] ids)
         {
-            var rows = new List<LenRow>();
+            var rows = new List<LenRow>(); double toM = DrawingCs.UnitToMetre(doc.Database);
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
                 foreach (var id in ids)
@@ -46,7 +46,7 @@ namespace BPlus.LiveMap
                     double len = 0, area = 0; bool closed = c.Closed || c is Circle;
                     try { len = c.GetDistanceAtParameter(c.EndParam) - c.GetDistanceAtParameter(c.StartParam); } catch { }
                     if (closed) { try { area = Math.Abs(c.Area); } catch { closed = false; } }
-                    rows.Add(new LenRow { Tag = id, Layer = c.Layer, Kind = KindName(c), Len = len, Area = area, Closed = closed });
+                    rows.Add(new LenRow { Tag = id, Layer = c.Layer, Kind = KindName(c), Len = len * toM, Area = area * toM * toM, Closed = closed });
                 }
                 tr.Commit();
             }
@@ -128,7 +128,7 @@ namespace BPlus.LiveMap
 
         static int LabelCurves(Document doc, ObjectId[] ids, bool len, bool area)
         {
-            int n = 0; double th = Config.TextH();
+            int n = 0; double th = Config.TextH(), toM = DrawingCs.UnitToMetre(doc.Database);
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
@@ -144,14 +144,14 @@ namespace BPlus.LiveMap
                         try { double d = c.GetDistanceAtParameter(c.StartParam) + total / 2; mid = c.GetPointAtDist(d); tan = c.GetFirstDerivative(mid); } catch { continue; }
                         double ang = Math.Atan2(tan.Y, tan.X); if (Math.Cos(ang) < -1e-9) ang += Math.PI;
                         var off = new Vector3d(-Math.Sin(ang), Math.Cos(ang), 0) * th * 0.7;
-                        var t = new DBText { TextString = N3(total) + " m", Height = th, Position = mid + off, Rotation = ang, LayerId = lay };
+                        var t = new DBText { TextString = N3(total * toM) + " m", Height = th, Position = mid + off, Rotation = ang, LayerId = lay };
                         ms.AppendEntity(t); tr.AddNewlyCreatedDBObject(t, true); n++;
                     }
                     if (area && (c.Closed || c is Circle))
                     {
                         double a; try { a = Math.Abs(c.Area); } catch { continue; }
                         var ext = c.GeometricExtents;
-                        var mt = new MText { Contents = N3(a) + " m\u00B2", Location = new Point3d((ext.MinPoint.X + ext.MaxPoint.X) / 2, (ext.MinPoint.Y + ext.MaxPoint.Y) / 2, 0), TextHeight = th, Attachment = AttachmentPoint.MiddleCenter, LayerId = lay };
+                        var mt = new MText { Contents = N3(a * toM * toM) + " m\u00B2", Location = new Point3d((ext.MinPoint.X + ext.MaxPoint.X) / 2, (ext.MinPoint.Y + ext.MaxPoint.Y) / 2, 0), TextHeight = th, Attachment = AttachmentPoint.MiddleCenter, LayerId = lay };
                         ms.AppendEntity(mt); tr.AddNewlyCreatedDBObject(mt, true); n++;
                     }
                 }
@@ -236,7 +236,7 @@ namespace BPlus.LiveMap
         static CsProvider NeedCs(Document doc)
         {
             var p = Engine.EnsureProvider(doc, true);
-            if (p == null) MessageBox.Show(Ar.T("This drawing has no coordinate system yet. Pick one (Live map > Options > Coordinate system) and run the command again."), Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (p == null) MessageBox.Show(Ar.T("This drawing has no coordinate system yet. Pick one (Coordinates > Coordinate system) and run the command again."), Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             return p;
         }
 
@@ -344,7 +344,12 @@ namespace BPlus.LiveMap
         static IList<double[]> LoopPoly(Hatch h, int i)
         {
             var lp = h.GetLoopAt(i); var res = new List<double[]>();
-            if (lp.IsPolyline) { foreach (BulgeVertex v in lp.Polyline) res.Add(new[] { v.Vertex.X, v.Vertex.Y }); }
+            if (lp.IsPolyline)
+            {
+                var vertices = new List<JV>();
+                foreach (BulgeVertex v in lp.Polyline) vertices.Add(new JV(v.Vertex.X, v.Vertex.Y, v.Bulge));
+                return Poly2D.Flatten(vertices, true);
+            }
             else foreach (Curve2d c in lp.Curves) { var sp = c.GetSamplePoints(24); foreach (var p in sp) res.Add(new[] { p.X, p.Y }); }
             return res;
         }

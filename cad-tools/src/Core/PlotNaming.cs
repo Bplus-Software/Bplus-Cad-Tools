@@ -37,7 +37,7 @@ namespace BPlus.LiveMap.Core
             if (s == null) return -1; s = s.Trim().ToLowerInvariant().Replace(" ", "");
             if (s == "fit" || s == "tofit" || s == "scaletofit") return 0;
             if (s.StartsWith("1:")) s = s.Substring(2);
-            double v; return double.TryParse(s.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) && v > 0 ? v : -1;
+            double v; return double.TryParse(s.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) && v > 0 && !double.IsInfinity(v) ? v : -1;
         }
 
         /// <summary>Drawing units that equal 1 mm of paper at 1:ratio, for a drawing whose unit is unitToMetre metres.</summary>

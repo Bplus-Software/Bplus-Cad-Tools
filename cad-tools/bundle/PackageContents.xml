@@ -65,6 +65,17 @@
         <Command Local="BPMAPOP75" Global="BPMAPOP75" />
         <Command Local="BPMAPOP50" Global="BPMAPOP50" />
         <Command Local="BPMAPOP25" Global="BPMAPOP25" />
+        <Command Local="BPASSEMBLY" Global="BPASSEMBLY" />
+        <Command Local="BPCLEAN" Global="BPCLEAN" />
+        <Command Local="BPCONTOUR" Global="BPCONTOUR" />
+        <Command Local="BPCONVCS" Global="BPCONVCS" />
+        <Command Local="BPLIBDUMP" Global="BPLIBDUMP" />
+        <Command Local="BPPARKING" Global="BPPARKING" />
+        <Command Local="BPPROFILE" Global="BPPROFILE" />
+        <Command Local="BPRIBBON" Global="BPRIBBON" />
+        <Command Local="BPRIBBONRESET" Global="BPRIBBONRESET" />
+        <Command Local="BPRIBBONSETUP" Global="BPRIBBONSETUP" />
+        <Command Local="BPSECTION" Global="BPSECTION" />
       </Commands>
     </ComponentEntry>
   </Components>
@@ -132,6 +143,17 @@
         <Command Local="BPMAPOP75" Global="BPMAPOP75" />
         <Command Local="BPMAPOP50" Global="BPMAPOP50" />
         <Command Local="BPMAPOP25" Global="BPMAPOP25" />
+        <Command Local="BPASSEMBLY" Global="BPASSEMBLY" />
+        <Command Local="BPCLEAN" Global="BPCLEAN" />
+        <Command Local="BPCONTOUR" Global="BPCONTOUR" />
+        <Command Local="BPCONVCS" Global="BPCONVCS" />
+        <Command Local="BPLIBDUMP" Global="BPLIBDUMP" />
+        <Command Local="BPPARKING" Global="BPPARKING" />
+        <Command Local="BPPROFILE" Global="BPPROFILE" />
+        <Command Local="BPRIBBON" Global="BPRIBBON" />
+        <Command Local="BPRIBBONRESET" Global="BPRIBBONRESET" />
+        <Command Local="BPRIBBONSETUP" Global="BPRIBBONSETUP" />
+        <Command Local="BPSECTION" Global="BPSECTION" />
       </Commands>
     </ComponentEntry>
   </Components>

@@ -20,7 +20,7 @@ namespace BPlus.LiveMap
 
     static class UnitsUi
     {
-        static readonly int[] Codes = { 1, 2, 21, 4, 5, 6, 7, 10, 3 };
+        static readonly int[] Codes = { 1, 2, 21, 4, 5, 6, 7, 10, 3, 14, 15, 16, 22, 23, 24 };
         public static UnitsChoice Ask(int current, string civilNow, string geoNow, string lunits, int modelCount)
         {
             using (var f = Theme.Base("B+ CAD Tools - Units to meters", 620, 470))
@@ -32,14 +32,13 @@ namespace BPlus.LiveMap
                 f.Controls.Add(Theme.Lbl("Civil 3D Drawing Settings units", 30, 86, 220)); f.Controls.Add(Theme.Lbl(civilNow, 250, 86, 340));
                 f.Controls.Add(Theme.Lbl("Geographic data", 30, 110, 200)); f.Controls.Add(Theme.Lbl(geoNow, 250, 110, 340));
                 f.Controls.Add(Theme.Lbl("The drawing is really drawn in", 16, 148, 220, true));
-                var names = Codes.Select(UnitsMath.Name).ToArray(); var cb = AdjustUi.Combo(250, 144, 200, names);
-                int idx = Array.IndexOf(Codes, current); cb.SelectedIndex = idx >= 0 ? idx : 0;
+                var names = new[] { "Select the actual source unit" }.Concat(Codes.Select(UnitsMath.Name)).ToArray(); var cb = AdjustUi.Combo(250, 144, 200, names);
+                int idx = Array.IndexOf(Codes, current); cb.SelectedIndex = idx + 1;
                 f.Controls.Add(cb);
                 var note = Theme.Lbl("", 16, 176, 580, true); f.Controls.Add(note);
                 f.Controls.Add(Theme.Lbl("What to do with the drawing", 16, 208, 400, true));
                 var r0 = AdjustUi.Rad("Labels only: set the units to meters, nothing is moved or scaled", 30, 234, 560, true);
                 var r1 = AdjustUi.Rad("Convert: scale model space about 0,0,0 and set the units to meters", 30, 262, 560, false);
-                var pr = new Panel { Left = 0, Top = 0, Width = 620, Height = 300, BackColor = Color.Transparent };
                 f.Controls.Add(r0); f.Controls.Add(r1);
                 var warn = Theme.Lbl("", 30, 292, 560, true); warn.Height = 40; warn.ForeColor = amber; f.Controls.Add(warn);
                 var bk = AdjustUi.Chk("Save a backup copy first (name_before-meters.dwg)", 16, 346, 420, true); f.Controls.Add(bk);
@@ -47,13 +46,15 @@ namespace BPlus.LiveMap
                 var ok = Theme.Btn("Apply", 392, 416, 100, true); var cancel = Theme.Btn("Cancel", 502, 416, 100);
                 Action refresh = () =>
                 {
-                    int code = Codes[Math.Max(0, cb.SelectedIndex)]; double fac = UnitsMath.Factor(code);
+                    int code = cb.SelectedIndex > 0 ? Codes[cb.SelectedIndex - 1] : 0; double fac = UnitsMath.Factor(code);
+                    ok.Enabled = !r1.Checked || fac > 0;
+                    if (fac <= 0) { note.Text = "Source unit not confirmed."; warn.Text = Ar.T("Labels only does not change any geometry. Choose the source unit before converting."); return; }
                     note.Text = code == 6 ? "Already meters: nothing to convert." : "1 " + UnitsMath.Name(code).ToLowerInvariant().TrimEnd('s') + " = " + fac.ToString("0.########", CultureInfo.InvariantCulture) + " m   (x " + fac.ToString("0.########", CultureInfo.InvariantCulture) + ")";
-                    warn.Text = r0.Checked ? "Labels only: if the numbers in the drawing are really in " + UnitsMath.Name(code).ToLowerInvariant() + ", they will be read as meters (wrong by " + (fac == 0 ? 0 : 1 / fac).ToString("0.##", CultureInfo.InvariantCulture) + "x)." : "Convert: " + modelCount + " model space objects will be scaled by " + fac.ToString("0.########", CultureInfo.InvariantCulture) + ". Civil 3D objects are tried one by one and any that cannot be scaled are listed.";
+                    warn.Text = r0.Checked ? "Labels only: if the numbers in the drawing are really in " + UnitsMath.Name(code).ToLowerInvariant() + ", they will be read as meters (wrong by " + (fac == 0 ? 0 : 1 / fac).ToString("0.##", CultureInfo.InvariantCulture) + "x)." : "Convert: " + modelCount + " model space objects will be scaled by " + fac.ToString("0.########", CultureInfo.InvariantCulture) + ". If a model object cannot be scaled, the conversion is cancelled.";
                 };
                 cb.SelectedIndexChanged += (s, e) => refresh(); r0.CheckedChanged += (s, e) => refresh(); refresh();
                 UnitsChoice res = null;
-                ok.Click += (s, e) => { res = new UnitsChoice { From = Codes[Math.Max(0, cb.SelectedIndex)], Convert = r1.Checked, Backup = bk.Checked }; f.DialogResult = DialogResult.OK; };
+                ok.Click += (s, e) => { res = new UnitsChoice { From = cb.SelectedIndex > 0 ? Codes[cb.SelectedIndex - 1] : 0, Convert = r1.Checked, Backup = bk.Checked }; f.DialogResult = DialogResult.OK; };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
                 f.Controls.AddRange(new Control[] { ok, cancel }); f.AcceptButton = ok; f.CancelButton = cancel;
                 return Autodesk.AutoCAD.ApplicationServices.Application.ShowModalDialog(f) == DialogResult.OK ? res : null;
@@ -114,7 +115,7 @@ namespace BPlus.LiveMap
             var ch = UnitsUi.Ask(cur, CivilUnitsNow(), geoNow, luS, count); if (ch == null) return;
             double f = UnitsMath.Factor(ch.From);
             Log.Write("BPUNITS: " + AcApp.Version + ", INSUNITS " + cur + ", chosen source " + ch.From + ", convert " + ch.Convert + ", factor " + f + ", civil units " + CivilUnitsNow() + ", geo " + geoNow + ", model space objects " + count);
-            if (f <= 0) { MessageBox.Show(Ar.T("That unit has no known size in meters."), Ar.T("B+ CAD Tools")); return; }
+            if (ch.Convert && f <= 0) { MessageBox.Show(Ar.T("That unit has no known size in meters."), Ar.T("B+ CAD Tools")); return; }
             if (ch.From == UnitsMath.Meters && ch.Convert) { MessageBox.Show(Ar.T("The drawing is already in meters: nothing to convert."), Ar.T("B+ CAD Tools")); return; }
             if (ch.Backup)
             {
@@ -129,7 +130,7 @@ namespace BPlus.LiveMap
                     catch (System.Exception ex) { if (MessageBox.Show(Ar.T("The backup copy failed: ") + ex.Message + Ar.T("\nContinue without it?"), Ar.T("B+ CAD Tools"), MessageBoxButtons.YesNo) != DialogResult.Yes) return; }
                 }
             }
-            int scaled = 0, civilScaled = 0, xrefs = 0; var skipped = new List<string>(); bool depFailed = false;
+            int scaled = 0, civilScaled = 0, xrefs = 0; var skipped = new List<string>(); bool depFailed = false; var unlocked = new List<ObjectId>();
             using (doc.LockDocument())
             {
                 if (ch.Convert)
@@ -141,15 +142,15 @@ namespace BPlus.LiveMap
                         var plain = new List<Entity>(); var civil = new List<KeyValuePair<int, Entity>>();
                         foreach (ObjectId id in ms)
                         {
-                            Entity e = null; try { e = tr.GetObject(id, OpenMode.ForRead) as Entity; } catch { }
-                            if (e == null) continue;
+                            var e = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                            if (e == null) throw new InvalidOperationException("Could not read model object " + id.Handle);
                             var br = e as BlockReference;
-                            if (br != null) { try { var d = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead); if (d.IsFromExternalReference || d.IsFromOverlayReference) { xrefs++; continue; } } catch { } }
+                            if (br != null) { var d = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead); if (d.IsFromExternalReference || d.IsFromOverlayReference) { xrefs++; continue; } }
                             if (IsCivil(e)) civil.Add(new KeyValuePair<int, Entity>(CivilRank(e.GetRXClass().DxfName ?? ""), e)); else plain.Add(e);
                         }
                         foreach (var e in plain)
                         {
-                            try { var l = (LayerTableRecord)tr.GetObject(e.LayerId, OpenMode.ForRead); if (l.IsLocked) { l.UpgradeOpen(); l.IsLocked = false; _unlocked.Add(l.ObjectId); } } catch { }
+                            try { var l = (LayerTableRecord)tr.GetObject(e.LayerId, OpenMode.ForRead); if (l.IsLocked) { l.UpgradeOpen(); l.IsLocked = false; unlocked.Add(l.ObjectId); } } catch { }
                             try { e.UpgradeOpen(); e.TransformBy(m); scaled++; }
                             catch (System.Exception ex) { skipped.Add((e.GetRXClass().DxfName ?? e.GetType().Name) + " " + e.Handle + ": " + ex.Message); }
                         }
@@ -167,11 +168,16 @@ namespace BPlus.LiveMap
                             catch (System.Exception ex)
                             {
                                 skipped.Add(dx + " " + e.Handle + ": " + ex.Message); if (p.Key < 2) depFailed = true;
-                                try { if (before.HasValue) { Extents3d? now = null; try { now = e.GeometricExtents; } catch { } if (now.HasValue && !UnitsMath.Scaled(before.Value.MaxPoint.X - before.Value.MinPoint.X, now.Value.MaxPoint.X - now.Value.MinPoint.X, 1)) { e.TransformBy(m.Inverse()); skipped.Add("  (" + dx + " " + e.Handle + " was moved by the failed try and put back)"); } } } catch { }
                             }
                         }
-                        foreach (var lid in _unlocked) try { var l = (LayerTableRecord)tr.GetObject(lid, OpenMode.ForWrite); l.IsLocked = true; } catch { }
-                        _unlocked.Clear();
+                        if (skipped.Count > 0)
+                        {
+                            tr.Abort();
+                            foreach (var item in skipped) Log.Write("BPUNITS not converted: " + item);
+                            MessageBox.Show(Ar.T("Conversion cancelled. No geometry changes were committed and the unit settings were not changed. See the log for details.") + "\n\n" + string.Join("\n", skipped.Take(8)), Ar.T("B+ CAD Tools"));
+                            return;
+                        }
+                        foreach (var lid in unlocked) ((LayerTableRecord)tr.GetObject(lid, OpenMode.ForWrite)).IsLocked = true;
                         tr.Commit();
                     }
                 }
@@ -201,6 +207,5 @@ namespace BPlus.LiveMap
             }
             if (ch.Convert) try { doc.SendStringToExecute("_.ZOOM _E ", true, false, false); } catch { }
         }
-        static readonly List<ObjectId> _unlocked = new List<ObjectId>();
     }
 }

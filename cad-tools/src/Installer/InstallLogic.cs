@@ -50,7 +50,10 @@ namespace BPlus.LiveMap.Setup
         // Leftovers of earlier runs: folders ending .new/.old, and renamed locked files (*.old-bp).
         public static void CleanLeftovers(string target)
         {
-            DeleteTree(target + ".new"); DeleteTree(target + ".old");
+            string old = target + ".old";
+            // Interrupted between the two directory moves: .old may be the only working install.
+            if (!Directory.Exists(target) && Directory.Exists(old)) Directory.Move(old, target);
+            DeleteTree(target + ".new"); DeleteTree(old);
             if (Directory.Exists(target)) foreach (var f in Directory.GetFiles(target, "*.old-bp", SearchOption.AllDirectories)) Try(() => File.Delete(f));
         }
 
@@ -61,6 +64,8 @@ namespace BPlus.LiveMap.Setup
             string parent = Path.GetDirectoryName(target);
             Directory.CreateDirectory(parent);
             string tmp = target + ".new", old = target + ".old";
+            if (Directory.Exists(target + ".rb"))
+                throw new InvalidOperationException("The previous update could not restore some files. Recovery details were kept in " + target + ".rb. Restore them before retrying.");
             CleanLeftovers(target);
             if (Directory.Exists(tmp)) throw new IOException("Cannot clear the leftover folder " + tmp + ". Delete it by hand and run the installer again.");
             log("Unpacking to " + tmp);
@@ -91,28 +96,35 @@ namespace BPlus.LiveMap.Setup
                     catch { if (!Directory.Exists(target) && Directory.Exists(old)) Directory.Move(old, target); throw; }
                     DeleteTree(old); log("Installed to " + target + " (folder swap)"); return;
                 }
-                catch (Exception e) { swapErr = e; log("Folder swap attempt " + (i + 1) + " failed: " + e.Message); System.Threading.Thread.Sleep(700); }
+                catch (Exception e)
+                {
+                    if (!Directory.Exists(target) && Directory.Exists(old))
+                        throw new IOException("Could not restore the old bundle. It was kept in " + old + ".", e);
+                    swapErr = e; log("Folder swap attempt " + (i + 1) + " failed: " + e.Message); System.Threading.Thread.Sleep(700);
+                }
             }
             log("Falling back to file-by-file update because: " + swapErr.Message);
             string stamp = ".old-bp"; string rb = target + ".rb";
             DeleteTree(rb); Directory.CreateDirectory(rb);
             // every change is recorded so a failure half way puts the old files back (no mixed old/new install)
-            var done = new System.Collections.Generic.List<string[]>(); // dest, aside (or ""), copy of the old file (or "")
+            var done = new System.Collections.Generic.List<string[]>(); // destination and the original (when present)
             try
             {
                 foreach (var src in Directory.GetFiles(tmp, "*", SearchOption.AllDirectories))
                 {
                     string rel = src.Substring(tmp.Length).TrimStart(Path.DirectorySeparatorChar, '/');
                     string dest = Path.Combine(target, rel); Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                    string keep = ""; if (File.Exists(dest)) { keep = Path.Combine(rb, rel); Directory.CreateDirectory(Path.GetDirectoryName(keep)); try { File.Copy(dest, keep, true); } catch { keep = ""; } }
-                    try { File.Copy(src, dest, true); done.Add(new[] { dest, "", keep }); continue; } catch (Exception) { }
-                    try
+                    if (Directory.Exists(dest)) throw new IOException("Expected a file, but found a folder: " + dest);
+                    if (File.Exists(dest))
                     {
-                        if (File.Exists(dest + stamp)) Try(() => File.Delete(dest + stamp));
-                        string aside = File.Exists(dest + stamp) ? dest + "." + Guid.NewGuid().ToString("N").Substring(0, 6) + stamp : dest + stamp;
-                        File.Move(dest, aside); done.Add(new[] { dest, aside, keep }); File.Copy(src, dest, true); log("Replaced locked file " + rel + " (old one renamed aside)");
+                        string aside = dest + "." + Guid.NewGuid().ToString("N") + stamp;
+                        // Do not overwrite the only old copy, even when reading it for a backup fails.
+                        File.Move(dest, aside);
+                        done.Add(new[] { dest, aside });
                     }
-                    catch (Exception e2) { throw new LockedException("A file of the installed version is locked: " + rel + " (" + e2.Message + ")"); }
+                    else done.Add(new[] { dest, "" });
+                    File.Copy(src, dest, false);
+                    log("Replaced " + rel);
                 }
             }
             catch
@@ -124,16 +136,17 @@ namespace BPlus.LiveMap.Setup
                     try
                     {
                         if (d[1].Length > 0) { if (File.Exists(d[0])) File.Delete(d[0]); File.Move(d[1], d[0]); }
-                        else if (d[2].Length > 0) File.Copy(d[2], d[0], true);
                         else if (File.Exists(d[0])) File.Delete(d[0]);
                         back++;
                     }
-                    catch (Exception e3) { lost++; log("Could not put back " + d[0] + ": " + e3.Message); }
+                    catch (Exception e3) { lost++; log("Could not put back " + d[0] + "; old file: " + d[1] + ": " + e3.Message); }
                 }
                 log("Update stopped: " + back + " file(s) put back to the old version" + (lost > 0 ? ", " + lost + " could not be put back" : "") + ".");
                 if (lost == 0) DeleteTree(rb);
+                else File.WriteAllText(Path.Combine(rb, "RECOVERY.txt"), "Old files were left beside their destinations with the .old-bp suffix. See the setup log for exact paths.");
                 throw;
             }
+            foreach (var d in done) if (d[1].Length > 0) Try(() => File.Delete(d[1]));
             DeleteTree(rb);
             DeleteTree(tmp);
             log("Installed to " + target + " (file-by-file). The new version loads at the next AutoCAD start.");

@@ -60,8 +60,10 @@ namespace BPlus.LiveMap.Core
         /// <summary>Samples the centre of each cell; existing and proposed give Z (NaN = no data). Cells with no data in either, or outside 'inside', are skipped.</summary>
         public static CutFillResult Compute(Func<double, double, double> existing, Func<double, double, double> proposed, double minx, double miny, double maxx, double maxy, double cell, Func<double, double, bool> inside, double swell)
         {
-            if (cell <= 0) throw new ArgumentException("cell");
-            while ((long)((maxx - minx) / cell + 1) * (long)((maxy - miny) / cell + 1) > MaxCells) cell *= 1.5;
+            if (!(cell > 0) || double.IsInfinity(cell)) throw new ArgumentException("cell");
+            double width = maxx - minx, height = maxy - miny;
+            if (!(width >= 0) || !(height >= 0) || double.IsInfinity(width) || double.IsInfinity(height)) throw new ArgumentException("Invalid bounds.");
+            while (Math.Max(1, Math.Ceiling(width / cell)) * Math.Max(1, Math.Ceiling(height / cell)) > MaxCells) cell *= 1.5;
             var r = new CutFillResult { Cell = cell, Swell = swell <= 0 ? 1 : swell }; double ca = cell * cell;
             int nx = (int)Math.Ceiling((maxx - minx) / cell - 1e-9), ny = (int)Math.Ceiling((maxy - miny) / cell - 1e-9); if (nx < 1) nx = 1; if (ny < 1) ny = 1;
             for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++)

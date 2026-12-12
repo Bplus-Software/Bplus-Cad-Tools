@@ -94,7 +94,7 @@ namespace BPlus.LiveMap
                 Small(c2, "Plot style", 172, 122, 220); var sty = Cb(172, 142, 230); c2.Controls.Add(sty);
                 Small(c2, "Drawing on paper", 418, 122, 230); var rot = Cb(418, 142, 234); rot.Items.AddRange(new object[] { "As in the layout", "Turned 90\u00B0" }); rot.SelectedIndex = 0; c2.Controls.Add(rot);
                 var lw = new CheckBox { Text = "Plot line weights", Left = 16, Top = 182, Width = 300, Height = 24, Checked = true, ForeColor = Theme.Text, BackColor = Color.Transparent }; c2.Controls.Add(lw);
-                Small(c2, "Fit plots the sheet at 1:1. A scale like 1:500 means 1 mm on paper = 500 mm of drawing.", 16, 212, 636);
+                Small(c2, "Fit: 1:1 on a matching sheet; on a different sheet, fit the drawing extents.", 16, 212, 636);
 
                 var warn = Small(c2, "", 16, 236, 636); warn.ForeColor = Color.FromArgb(255, 190, 80); warn.Height = 18; warn.Visible = false;
                 Action warnUpd = () =>

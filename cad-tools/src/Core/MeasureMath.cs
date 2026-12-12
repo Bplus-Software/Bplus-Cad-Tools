@@ -18,9 +18,15 @@ namespace BPlus.LiveMap.Core
         public static double[] Centroid(IList<double[]> p)
         {
             double a = 0, cx = 0, cy = 0; int n = p.Count;
-            for (int i = 0; i < n; i++) { int j = (i + 1) % n; double c = p[i][0] * p[j][1] - p[j][0] * p[i][1]; a += c; cx += (p[i][0] + p[j][0]) * c; cy += (p[i][1] + p[j][1]) * c; }
-            if (Math.Abs(a) < 1e-12) { double sx = 0, sy = 0; foreach (var q in p) { sx += q[0]; sy += q[1]; } return new[] { sx / n, sy / n }; }
-            return new[] { cx / (3 * a), cy / (3 * a) };
+            if (n == 0) throw new ArgumentException("At least one point is needed.", nameof(p));
+            double x0 = p[0][0], y0 = p[0][1];
+            for (int i = 1; i + 1 < n; i++)
+            {
+                double x1 = p[i][0] - x0, y1 = p[i][1] - y0, x2 = p[i + 1][0] - x0, y2 = p[i + 1][1] - y0;
+                double c = x1 * y2 - x2 * y1; a += c; cx += (x1 + x2) * c; cy += (y1 + y2) * c;
+            }
+            if (Math.Abs(a) < 1e-12) { double sx = 0, sy = 0; foreach (var q in p) { sx += q[0] - x0; sy += q[1] - y0; } return new[] { x0 + sx / n, y0 + sy / n }; }
+            return new[] { x0 + cx / (3 * a), y0 + cy / (3 * a) };
         }
     }
 }

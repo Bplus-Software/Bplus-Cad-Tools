@@ -46,10 +46,12 @@ namespace BPlus.LiveMap.Core
             // polygon in the grid frame (rotated by -angle)
             var p = new List<double[]>(); double minx = double.MaxValue, miny = double.MaxValue, maxx = double.MinValue, maxy = double.MinValue;
             foreach (var v in poly) { var q = Rot(v[0], v[1], c, -s); p.Add(q); minx = Math.Min(minx, q[0]); miny = Math.Min(miny, q[1]); maxx = Math.Max(maxx, q[0]); maxy = Math.Max(maxy, q[1]); }
-            long nx = (long)Math.Ceiling((maxx - minx) / dx - 1e-9), ny = (long)Math.Ceiling((maxy - miny) / dy - 1e-9);
-            if (nx < 1) nx = 1; if (ny < 1) ny = 1;
-            r.CellCount = nx * ny;
+            double cx = Math.Max(1, Math.Ceiling((maxx - minx) / dx - 1e-9)), cy = Math.Max(1, Math.Ceiling((maxy - miny) / dy - 1e-9));
+            double count = cx * cy;
+            if (double.IsNaN(count) || count >= long.MaxValue) { r.TooMany = true; r.CellCount = long.MaxValue; return r; }
+            r.CellCount = (long)count;
             if (r.CellCount > MaxCells) { r.TooMany = true; return r; }
+            long nx = (long)cx, ny = (long)cy;
             Func<double, double, double[]> W = (x, y) => Rot(x, y, c, s);
             int n = p.Count; double eps = Math.Max(1e-7, 1e-9 * Math.Max(maxx - minx, maxy - miny));
             var nodeSeen = new HashSet<long>(); var allSeen = new HashSet<long>();

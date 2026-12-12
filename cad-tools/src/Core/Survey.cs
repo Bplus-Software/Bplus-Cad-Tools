@@ -385,7 +385,8 @@ namespace BPlus.LiveMap.Core
         public static double PolygonArea(IList<double> e, IList<double> n)
         {
             double s = 0; int c = e.Count; if (c < 3) return 0;
-            for (int i = 0; i < c; i++) { int j = (i + 1) % c; s += e[i] * n[j] - e[j] * n[i]; }
+            double x0 = e[0], y0 = n[0];
+            for (int i = 1; i + 1 < c; i++) s += (e[i] - x0) * (n[i + 1] - y0) - (e[i + 1] - x0) * (n[i] - y0);
             return Math.Abs(s) / 2;
         }
         public static double Perimeter(IList<double> e, IList<double> n, bool closed)

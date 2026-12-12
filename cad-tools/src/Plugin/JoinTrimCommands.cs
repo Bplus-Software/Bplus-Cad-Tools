@@ -14,13 +14,13 @@ namespace BPlus.LiveMap
     public partial class Commands
     {
         // ---------- BPJOIN ----------
-        sealed class JSrc { public ObjectId Id; public double Elev; }
+        sealed class JSrc { public ObjectId Id; }
 
         static JPath ToPath(Transaction tr, ObjectId id, int idx, List<JSrc> src)
         {
             var e = tr.GetObject(id, OpenMode.ForRead); var p = new JPath(); p.Src.Add(idx); double elev = 0;
             var ln = e as Line; var ar = e as Arc; var pl = e as AcPoly;
-            if (ln != null) { p.V.Add(new JV(ln.StartPoint.X, ln.StartPoint.Y)); p.V.Add(new JV(ln.EndPoint.X, ln.EndPoint.Y)); elev = ln.StartPoint.Z; }
+            if (ln != null) { if (!JoinLogic.SameElevation(ln.StartPoint.Z, ln.EndPoint.Z)) return null; p.V.Add(new JV(ln.StartPoint.X, ln.StartPoint.Y)); p.V.Add(new JV(ln.EndPoint.X, ln.EndPoint.Y)); elev = ln.StartPoint.Z; }
             else if (ar != null)
             {
                 if (Math.Abs(ar.Normal.Z - 1) > 1e-9) return null;
@@ -34,7 +34,7 @@ namespace BPlus.LiveMap
                 elev = pl.Elevation;
             }
             else return null;
-            src.Add(new JSrc { Id = id, Elev = elev }); p.Src[0] = src.Count - 1; return p;
+            p.Elevation = elev; src.Add(new JSrc { Id = id }); p.Src[0] = src.Count - 1; return p;
         }
 
         [CommandMethod("BPJOIN", CommandFlags.UsePickSet)]
@@ -69,7 +69,7 @@ namespace BPlus.LiveMap
                         var first = (Entity)tr.GetObject(src[p.Src[0]].Id, OpenMode.ForRead);
                         var np = new AcPoly(); np.SetDatabaseDefaults(doc.Database);
                         for (int i = 0; i < p.V.Count; i++) np.AddVertexAt(i, new Point2d(p.V[i].X, p.V[i].Y), p.V[i].B, 0, 0);
-                        np.Closed = p.Closed; np.Elevation = src[p.Src[0]].Elev; np.SetPropertiesFrom(first);
+                        np.Closed = p.Closed; np.Elevation = p.Elevation; np.SetPropertiesFrom(first);
                         ms.AppendEntity(np); tr.AddNewlyCreatedDBObject(np, true); made++;
                         if (!ch2.Keep) foreach (var si in p.Src) { var o = (Entity)tr.GetObject(src[si].Id, OpenMode.ForWrite); o.Erase(); erased++; }
                     }
@@ -95,6 +95,9 @@ namespace BPlus.LiveMap
                 if (c != null && (e is Line || e is AcPoly || e is Arc || e is Circle))
                 {
                     if (!o.Curves) return "skip";
+                    // Planar intersection is only meaningful at the boundary elevation.
+                    var bounds = c.GeometricExtents;
+                    if (!JoinLogic.SameElevation(bounds.MinPoint.Z, bnd.Elevation) || !JoinLogic.SameElevation(bounds.MaxPoint.Z, bnd.Elevation)) return "skip";
                     var pts = new Point3dCollection();
 #pragma warning disable CS0618
                     c.IntersectWith(bnd, Intersect.OnBothOperands, pts, IntPtr.Zero, IntPtr.Zero);
@@ -134,7 +137,8 @@ namespace BPlus.LiveMap
                 if (apply) { var w = (Entity)tr.GetObject(id, OpenMode.ForWrite); if (o.KeepRemoved) w.LayerId = trimLay; else w.Erase(); }
                 return "deleted";
             }
-            catch { return "skip"; }
+            // Do not commit partially inserted pieces if applying a trim failed.
+            catch (System.Exception ex) when (!apply) { Log.Write("Trim preview: " + ex.Message); return "skip"; }
         }
 
         static TrimCount TrimAll(Document doc, ObjectId[] ids, ObjectId bndId, TrimChoice o, bool apply)
@@ -169,7 +173,7 @@ namespace BPlus.LiveMap
                 var doc = Doc; var ed = doc.Editor; var pre = Sel.Peek(ed);
                 var peo = new PromptEntityOptions(Ar.T("\nPick the closed polyline to use as the boundary: ")); peo.SetRejectMessage(Ar.T("\nOnly a polyline can be the boundary.")); peo.AddAllowedClass(typeof(AcPoly), true);
                 var per = ed.GetEntity(peo); if (per.Status != PromptStatus.OK) return;
-                double area; Extents3d bx; using (var tr = doc.Database.TransactionManager.StartTransaction()) { var b = (AcPoly)tr.GetObject(per.ObjectId, OpenMode.ForRead); if (!b.Closed) { ed.WriteMessage(Ar.T("\n[B+] The boundary must be a closed polyline.\n")); return; } area = b.Area; bx = b.GeometricExtents; tr.Commit(); }
+                double area; Extents3d bx; using (var tr = doc.Database.TransactionManager.StartTransaction()) { var b = (AcPoly)tr.GetObject(per.ObjectId, OpenMode.ForRead); if (!b.Closed) { ed.WriteMessage(Ar.T("\n[B+] The boundary must be a closed polyline.\n")); return; } if (Math.Abs(b.Normal.Z - 1) > 1e-9) { ed.WriteMessage(Ar.T("\n[B+] Pick a boundary in the world XY plane.\n")); return; } area = b.Area; bx = b.GeometricExtents; tr.Commit(); }
                 var psr = Sel.Get(ed, new PromptSelectionOptions { MessageForAdding = Ar.T("\nSelect objects to trim (Enter = only the objects crossing or inside the polygon's area)") }, null, pre);
                 ObjectId[] ids;
                 if (psr.Status == PromptStatus.OK) ids = psr.Value.GetObjectIds();
