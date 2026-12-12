@@ -41,10 +41,10 @@ namespace BPlus.LiveMap
             if (!File.Exists(main)) { Say("Main menu file not found (" + main + "). The tab built in code is used instead."); Write(App.Version); return; }
             var fi = new FileInfo(main); if (fi.IsReadOnly) { Say("The main menu file is read-only. The tab built in code is used instead."); Write(App.Version); return; }
             // tell the user, with a way to say no
-            string backup = Path.Combine(BackupDir, Path.GetFileNameWithoutExtension(main) + "-before-BPlus-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".cuix");
+            string backup = Path.Combine(BackupDir, Path.GetFileNameWithoutExtension(main) + "-before-BPlus-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff") + ".cuix");
             var r = MessageBox.Show(Ar.T("B+ CAD Tools will add its ribbon tab to every workspace in your main menu file:\n\n") + main + Ar.T("\n\nA backup copy is saved first:\n") + backup + Ar.T("\n\nThis keeps the tab when you switch workspace. The command BPRIBBONRESET undoes it.\n\nOK = do it now.   Cancel = skip (type BPRIBBONSETUP later)."), Ar.T("B+ CAD Tools - ribbon setup"), MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
             if (r != DialogResult.OK) { Write("off"); Say("Ribbon setup skipped. Type BPRIBBONSETUP to do it later."); return; }
-            File.Copy(main, backup, true); Say("Backup saved: " + backup);
+            File.Copy(main, backup, false); Say("Backup saved: " + backup);
             string err = BuildPartial(); if (err != null) { Say("Could not build the menu file: " + err + ". Nothing in your main menu file was changed."); Write(App.Version); return; }
             try
             {
@@ -115,7 +115,7 @@ namespace BPlus.LiveMap
         {
             string menu = Convert.ToString(AcApp.GetSystemVariable("MENUNAME")); string main = Path.GetFullPath(menu + ".cuix");
             if (!File.Exists(main)) { Say("Main menu file not found."); return; }
-            string backup = Path.Combine(BackupDir, Path.GetFileNameWithoutExtension(main) + "-before-reset-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".cuix"); File.Copy(main, backup, true);
+            string backup = Path.Combine(BackupDir, Path.GetFileNameWithoutExtension(main) + "-before-reset-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff") + ".cuix"); File.Copy(main, backup, false);
             try
             {
                 var cs = new CustomizationSection(main); int removed = 0;
@@ -125,11 +125,15 @@ namespace BPlus.LiveMap
                     var del = wr.WorkspaceTabs.Cast<WSRibbonTabSourceReference>().Where(t => t.MenuGroup == Group || t.MenuGroup == TabName).ToList();
                     foreach (var t in del) { wr.WorkspaceTabs.Remove(t); removed++; }
                 }
-                var pf = cs.PartialCuiFiles.Cast<string>().Where(p => p.EndsWith("BPlusCadTools.cuix", StringComparison.OrdinalIgnoreCase)).ToList(); foreach (var p in pf) cs.PartialCuiFiles.Remove(p);
+                var pf = cs.PartialCuiFiles.Cast<string>().Where(p => string.Equals(Path.GetFileName(p), "BPlusCadTools.cuix", StringComparison.OrdinalIgnoreCase)).ToList(); foreach (var p in pf) cs.PartialCuiFiles.Remove(p);
                 if (cs.IsModified) cs.Save();
                 Write("off"); Say("Removed the B+ tab from " + removed + " workspace entry(ies). A backup of the file before this step: " + backup + ". Restart or type WSCURRENT to refresh. The tab built in code still works.");
             }
-            catch (System.Exception ex) { try { File.Copy(backup, main, true); } catch { } Say("Reset failed: " + ex.Message + ". Main menu file restored from " + backup); }
+            catch (System.Exception ex)
+            {
+                try { File.Copy(backup, main, true); Say("Reset failed: " + ex.Message + ". Main menu file restored from " + backup); }
+                catch (System.Exception restore) { Say("Reset and restore both failed. Backup retained at " + backup + ". " + restore.Message); }
+            }
         }
     }
 

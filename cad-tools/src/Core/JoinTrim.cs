@@ -9,9 +9,9 @@ namespace BPlus.LiveMap.Core
 
     public sealed class JPath
     {
-        public List<JV> V = new List<JV>(); public bool Closed, Changed; public List<int> Src = new List<int>();
+        public List<JV> V = new List<JV>(); public bool Closed, Changed; public double Elevation; public List<int> Src = new List<int>();
         public JV First { get { return V[0]; } } public JV Last { get { return V[V.Count - 1]; } }
-        public JPath Copy() { return new JPath { V = new List<JV>(V), Closed = Closed, Changed = Changed, Src = new List<int>(Src) }; }
+        public JPath Copy() { return new JPath { V = new List<JV>(V), Closed = Closed, Changed = Changed, Elevation = Elevation, Src = new List<int>(Src) }; }
         public void Reverse()
         {
             int n = V.Count; var r = new List<JV>(n);
@@ -25,6 +25,7 @@ namespace BPlus.LiveMap.Core
     public static class JoinLogic
     {
         const double Eps = 1e-9;
+        public static bool SameElevation(double a, double b) { return Math.Abs(a - b) <= Eps; }
         static double D(JV a, JV b) { double dx = a.X - b.X, dy = a.Y - b.Y; return Math.Sqrt(dx * dx + dy * dy); }
         static JV End(JPath p, int e) { return e == 0 ? p.First : p.Last; }
 
@@ -52,7 +53,7 @@ namespace BPlus.LiveMap.Core
                 int bi = -1, bj = -1, bei = 0, bej = 0; double bd = double.MaxValue;
                 for (int i = 0; i < paths.Count; i++) for (int j = i + 1; j < paths.Count; j++)
                     {
-                        if (paths[i].Closed || paths[j].Closed) continue;
+                        if (paths[i].Closed || paths[j].Closed || !SameElevation(paths[i].Elevation, paths[j].Elevation)) continue;
                         for (int ei = 0; ei < 2; ei++) for (int ej = 0; ej < 2; ej++)
                             { double d = D(End(paths[i], ei), End(paths[j], ej)); if (d <= eff && d < bd) { bd = d; bi = i; bj = j; bei = ei; bej = ej; } }
                     }
@@ -75,7 +76,11 @@ namespace BPlus.LiveMap.Core
             {
                 int n = p.V.Count; if (p.Closed || n < 3) continue;
                 double d = D(p.First, p.Last); if (d > eff) continue;
-                if (d < Eps || mode == JoinMode.Touch) { p.V.RemoveAt(n - 1); }
+                if (d < Eps || mode == JoinMode.Touch)
+                {
+                    if (n == 3 && p.V[0].B == 0 && p.V[1].B == 0) continue; // would close two straight sides over each other
+                    p.V.RemoveAt(n - 1);
+                }
                 else
                 {
                     JV x;
@@ -85,8 +90,9 @@ namespace BPlus.LiveMap.Core
                 p.Closed = true; p.Changed = true; res.Closed++;
             }
             // gaps that stay open: end pairs just outside the tolerance
-            var ends = new List<JV>(); foreach (var p in paths) if (!p.Closed) { ends.Add(p.First); ends.Add(p.Last); }
-            for (int i = 0; i < ends.Count; i++) for (int j = i + 1; j < ends.Count; j++) { double d = D(ends[i], ends[j]); if (d > eff && d <= eff * 5 && d > Eps) res.LeftOpen++; }
+            var ends = new List<(JV Point, double Elevation)>(); foreach (var p in paths) if (!p.Closed) { ends.Add((p.First, p.Elevation)); ends.Add((p.Last, p.Elevation)); }
+            for (int i = 0; i < ends.Count; i++) for (int j = i + 1; j < ends.Count; j++)
+            { if (!SameElevation(ends[i].Elevation, ends[j].Elevation)) continue; double d = D(ends[i].Point, ends[j].Point); if (d > eff && d <= eff * 5 && d > Eps) res.LeftOpen++; }
             res.Paths = paths; return res;
         }
     }

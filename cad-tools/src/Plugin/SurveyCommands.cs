@@ -175,7 +175,7 @@ namespace BPlus.LiveMap
         {
             Guard("BPDIST", () =>
             {
-                var ed = Doc.Editor;
+                var doc = Doc; var ed = doc.Editor; double toM = DrawingCs.UnitToMetre(doc.Database);
                 while (true)
                 {
                     var a = ed.GetPoint(new PromptPointOptions(Ar.T("\nFirst point (Enter to finish): ")) { AllowNone = true }); if (a.Status != PromptStatus.OK) return;
@@ -183,13 +183,14 @@ namespace BPlus.LiveMap
                     var b = ed.GetPoint(o); if (b.Status != PromptStatus.OK) return;
                     double h = Geo2D.Distance(a.Value.X, a.Value.Y, b.Value.X, b.Value.Y), dz = b.Value.Z - a.Value.Z, az = Geo2D.Azimuth(a.Value.X, a.Value.Y, b.Value.X, b.Value.Y);
                     double sl = Math.Sqrt(h * h + dz * dz), de = b.Value.X - a.Value.X, dn = b.Value.Y - a.Value.Y, grade = h > 1e-9 ? dz / h * 100 : 0;
+                    h *= toM; dz *= toM; sl *= toM; de *= toM; dn *= toM;
                     ed.WriteMessage(Ar.T("\n[B+] Horizontal ") + F2(h) + Ar.T(" m   Slope ") + F2(sl) + " m   dZ " + F2(dz) + Ar.T(" m   Azimuth ") + Geo2D.Dms(az) + Ar.T("   Bearing ") + Geo2D.QuadrantBearing(az) + "\n");
                     var rows = new List<string[]> {
                         new[] { "Horizontal distance", M3(h) + " m" }, new[] { "Slope distance (with Z)", M3(sl) + " m" }, new[] { "Height difference (dZ)", M3(dz) + " m" }, new[] { "Grade", dz == 0 ? "0 %" : grade.ToString("0.###", CultureInfo.InvariantCulture) + " %" },
                         new[] { "Azimuth", Geo2D.Dms(az) }, new[] { "Bearing", Geo2D.QuadrantBearing(az) }, new[] { "dE   dN", M3(de) + "   " + M3(dn) },
                         new[] { "From  E N Z", M3(a.Value.X) + "  " + M3(a.Value.Y) + "  " + M3(a.Value.Z) }, new[] { "To  E N Z", M3(b.Value.X) + "  " + M3(b.Value.Y) + "  " + M3(b.Value.Z) } };
                     var pa = a.Value; var pb = b.Value; var doc2 = Doc; var alo = AlongCurve(doc2, pa, pb);
-                    if (alo.HasValue) rows.Insert(1, new[] { "Along the line", M3(alo.Value) + " m" });
+                    if (alo.HasValue) rows.Insert(1, new[] { "Along the line", M3(alo.Value * toM) + " m" });
                     if (MeasureUi.Show("Distance", rows, "Writing in the drawing adds a line and the horizontal distance on layer BP-MEASURE. Close, then pick the next pair (Enter ends)."))
                         WriteMeasure(doc2, (tr, ms, lay) => { var ln = new Line(pa, pb); ln.SetDatabaseDefaults(doc2.Database); ln.LayerId = lay; ms.AppendEntity(ln); tr.AddNewlyCreatedDBObject(ln, true); AddText(tr, ms, lay, doc2.Database, M3(h) + " m", new Point3d((pa.X + pb.X) / 2, (pa.Y + pb.Y) / 2, 0)); });
                 }
@@ -204,8 +205,9 @@ namespace BPlus.LiveMap
                 var doc = Doc; var ed = doc.Editor;
                 var psr = Sel.Get(ed, new PromptSelectionOptions { MessageForAdding = Ar.T("\nSelect closed polylines") }, Ar.T("LWPOLYLINE,POLYLINE"));
                 if (psr.Status != PromptStatus.OK) return;
-                try { var iu = Convert.ToInt32(AcApp.GetSystemVariable(Ar.T("INSUNITS"))); if (iu != 6 && iu != 0) ed.WriteMessage(Ar.T("\n[B+] Note: this drawing's units (INSUNITS=") + iu + Ar.T(") are not metres. Results below are in drawing units, shown as m and m2.")); } catch { }
+                double toM = DrawingCs.UnitToMetre(doc.Database);
                 var kw = new PromptKeywordOptions(Ar.T("\nPlace an area label for each? [Yes/No] <No>: "), Ar.T("Yes No")) { AllowNone = true }; var kr = ed.GetKeywords(kw);
+                if (kr.Status != PromptStatus.OK && kr.Status != PromptStatus.None) return;
                 bool label = kr.Status == PromptStatus.OK && kr.StringResult == "Yes";
                 double total = 0; int n = 0, skipped = 0;
                 using (doc.LockDocument())
@@ -219,19 +221,19 @@ namespace BPlus.LiveMap
                         bool bulge = false; var e = new List<double>(); var nn = new List<double>();
                         for (int i = 0; i < pl.NumberOfVertices; i++) { var p = pl.GetPoint2dAt(i); e.Add(p.X); nn.Add(p.Y); if (Math.Abs(pl.GetBulgeAt(i)) > 1e-9) bulge = true; }
                         double a = bulge ? pl.Area : Geo2D.PolygonArea(e, nn); double per = bulge ? pl.Length : Geo2D.Perimeter(e, nn, true);
-                        total += a; n++;
-                        ed.WriteMessage("\n" + F2(a) + Ar.T(" m2   perimeter ") + F2(per) + " m");
+                        a *= toM * toM; per *= toM; total += a; n++;
+                        ed.WriteMessage("\n" + F2(a) + Ar.T(" m²   perimeter ") + F2(per) + " m");
                         if (label)
                         {
                             Point3d c; try { var ext = pl.GeometricExtents; c = new Point3d((ext.MinPoint.X + ext.MaxPoint.X) / 2, (ext.MinPoint.Y + ext.MaxPoint.Y) / 2, 0); } catch { c = Point3d.Origin; }
                             double h = Math.Max(0.1, Math.Min(pl.GeometricExtents.MaxPoint.X - pl.GeometricExtents.MinPoint.X, pl.GeometricExtents.MaxPoint.Y - pl.GeometricExtents.MinPoint.Y) / 20);
-                            var mt = new MText { Contents = F2(a) + " m2", Location = c, TextHeight = h, Attachment = AttachmentPoint.MiddleCenter, LayerId = pl.LayerId };
+                            var mt = new MText { Contents = F2(a) + " m²", Location = c, TextHeight = h, Attachment = AttachmentPoint.MiddleCenter, LayerId = pl.LayerId };
                             ms.AppendEntity(mt); tr.AddNewlyCreatedDBObject(mt, true);
                         }
                     }
                     tr.Commit();
                 }
-                ed.WriteMessage("\n" + n + Ar.T(" polyline(s), total ") + F2(total) + " m2" + (skipped > 0 ? "   (" + skipped + Ar.T(" skipped: open or not a polyline)") : "") + "\n");
+                ed.WriteMessage("\n" + n + Ar.T(" polyline(s), total ") + F2(total) + " m²" + (skipped > 0 ? "   (" + skipped + Ar.T(" skipped: open or not a polyline)") : "") + "\n");
             });
         }
 

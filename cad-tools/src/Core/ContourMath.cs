@@ -10,14 +10,21 @@ namespace BPlus.LiveMap.Core
     /// <summary>Contour lines from triangles or from a height grid. Units: m.</summary>
     public static class Contour
     {
+        public const int MaxLevels = 100000;
         public static double SuggestInterval(double range) { return ProfileMath.NiceStep(Math.Max(range, 0.01) / 15.0); }
 
         /// <summary>Levels that are whole multiples of the interval strictly inside (zmin, zmax).</summary>
         public static List<double> Levels(double zmin, double zmax, double interval)
         {
-            var r = new List<double>(); if (interval <= 0 || zmax <= zmin) return r;
-            long k0 = (long)Math.Floor(zmin / interval) + 1, k1 = (long)Math.Floor(zmax / interval);
-            for (long k = k0; k <= k1 && r.Count < 100000; k++) { double l = Math.Round(k * interval, 9); if (l > zmin && l <= zmax) r.Add(l); }
+            var r = new List<double>(); if (!(interval > 0) || double.IsInfinity(interval) || !(zmax > zmin)) return r;
+            double first = Math.Floor(zmin / interval) + 1, last = Math.Floor(zmax / interval);
+            if (double.IsInfinity(first) || double.IsInfinity(last) || Math.Abs(first) >= 9007199254740992d || Math.Abs(last) >= 9007199254740992d || last - first >= MaxLevels)
+                throw new ArgumentOutOfRangeException(nameof(interval), "The contour interval is too small for this elevation range. Use a larger interval.");
+            for (long k = (long)first; k <= (long)last; k++)
+            {
+                double l = k * interval;
+                if (l > zmin && l <= zmax) r.Add(l);
+            }
             return r;
         }
 

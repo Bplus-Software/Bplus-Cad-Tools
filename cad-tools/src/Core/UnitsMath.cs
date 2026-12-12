@@ -12,7 +12,8 @@ namespace BPlus.LiveMap.Core
             switch (code)
             {
                 case 1: return 0.0254; case 2: return 0.3048; case 3: return 1609.344; case 4: return 0.001; case 5: return 0.01; case 6: return 1; case 7: return 1000;
-                case 10: return 0.9144; case 14: return 0.1; case 15: return 10; case 16: return 100;
+                case 8: return 2.54e-8; case 9: return 2.54e-5; case 10: return 0.9144;
+                case 11: return 1e-10; case 12: return 1e-9; case 13: return 1e-6; case 14: return 0.1; case 15: return 10; case 16: return 100;
                 case 21: return 1200.0 / 3937.0; case 22: return 1.0 / 39.37; case 23: return 3600.0 / 3937.0; case 24: return 6336000.0 / 3937.0;
                 default: return 0;
             }

@@ -46,20 +46,8 @@ namespace BPlus.LiveMap
 
         public static double UnitToMetre(Database db)
         {
-            switch (db.Insunits.ToString())
-            {
-                case "Millimeters": return 0.001;
-                case "Centimeters": return 0.01;
-                case "Decimeters": return 0.1;
-                case "Kilometers": return 1000;
-                case "Feet": return 0.3048;
-                case "USSurveyFeet": return 1200.0 / 3937.0;
-                case "Inches": return 0.0254;
-                case "USSurveyInch": return 1200.0 / 3937.0 / 12;
-                case "Yards": return 0.9144;
-                case "Miles": return 1609.344;
-                default: return 1.0; // Meters, Undefined (treated as metres)
-            }
+            double factor = UnitsMath.ToMeters((int)db.Insunits);
+            return factor > 0 ? factor : 1.0; // Keep treating undefined drawing units as metres.
         }
 
         /// <summary>Returns a provider, or null when the drawing has no usable coordinate system (the picker is then shown).</summary>

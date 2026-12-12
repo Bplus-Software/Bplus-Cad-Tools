@@ -42,8 +42,18 @@ namespace BPlus.LiveMap
             ["Automatic follows Civil 3D. Restart Civil 3D to change the ribbon."] = "الخيار التلقائي يتبع لغة Civil 3D. أعد تشغيل Civil 3D لتغيير الشريط.",
             ["\n[B+] Point size was too big for this view ("] = "\n[B+] حجم النقطة كبير جدا لهذا العرض (",
             ["). It is now 2% of the screen (PDSIZE -2). Change PDSIZE to set another size.\n"] = "). أصبح الآن 2% من الشاشة (PDSIZE -2). غيّر PDSIZE لاختيار حجم آخر.\n",
+            ["Pick a boundary in the world XY plane."] = "اختر حدودًا في مستوى XY العام.",
+            ["Select the actual source unit"] = "اختر وحدة الرسم الفعلية",
+            ["Source unit not confirmed."] = "لم تُحدّد وحدة الرسم الأصلية.",
+            ["Labels only does not change any geometry. Choose the source unit before converting."] = "تغيير الوحدات فقط لا يغيّر أي عناصر. اختر وحدة الرسم الأصلية قبل التحويل.",
+            ["Conversion cancelled. No geometry changes were committed and the unit settings were not changed. See the log for details."] = "أُلغي التحويل. لم تُحفظ أي تغييرات على العناصر أو إعدادات الوحدات. راجع السجل للتفاصيل.",
+            ["The contour interval is too small for this elevation range. Use a larger interval."] = "فاصل الكنتور أصغر مما يناسب نطاق المناسيب. اختر فاصلًا أكبر.",
+            [" m²   perimeter "] = " م²   المحيط ",
+            [" m², perimeter "] = " م²، المحيط ",
+            ["Fit: 1:1 on a matching sheet; on a different sheet, fit the drawing extents."] = "Fit: ‏1:1 مع الورق المطابق؛ مع ورق مختلف، تُلائم حدود الرسم الورقة.",
             // ribbon: panels
             ["Points"] = "النقاط",["Quick design"] = "التصميم السريع",["Coordinates"] = "الإحداثيات",["Edit"] = "التحرير",["Measure"] = "القياس",["Quantities"] = "الكميات",["Output"] = "المخرجات",["Settings"] = "الإعدادات",
+            ["Plot"] = "الطباعة",
             // ribbon: buttons and tips
             ["Import points"] = "استيراد النقاط",["Import a points file (txt, csv, xlsx) as points with codes and layers"] = "استيراد ملف نقاط (txt أو csv أو xlsx) على هيئة نقاط بأكوادها وطبقاتها",
             ["Show / hide"] = "إظهار / إخفاء",["Show or hide point categories"] = "إظهار فئات النقاط أو إخفاؤها",
@@ -247,7 +257,7 @@ namespace BPlus.LiveMap
             ["Text height must be a number above zero."] = "يجب أن يكون ارتفاع النص رقمًا أكبر من صفر.",["Hybrid (satellite with labels)"] = "هجين (أقمار صناعية مع الأسماء)",["Satellite"] = "أقمار صناعية",["Roadmap"] = "خريطة طرق",
             ["Coordinate system..."] = "نظام الإحداثيات...",["Google key..."] = "مفتاح Google...",["Changes to map type and opacity apply when you press OK."] = "تُطبَّق تغييرات نوع الخريطة والشفافية عند الضغط على موافق.",
             ["Table insertion point (top left): "] = "نقطة إدراج الجدول (أعلى اليسار): ",["First point number <1>: "] = "رقم النقطة الأولى <1>: ",
-            ["This drawing has no coordinate system yet. Pick one (Live map > Options > Coordinate system) and run the command again."] = "لا يوجد نظام إحداثيات لهذا الرسم بعد. اختر نظامًا (الخريطة الحية > خيارات > نظام الإحداثيات) ثم أعد تشغيل الأمر.",
+            ["This drawing has no coordinate system yet. Pick one (Coordinates > Coordinate system) and run the command again."] = "لا يوجد نظام إحداثيات لهذا الرسم بعد. اختر نظامًا (الإحداثيات > نظام الإحداثيات) ثم أعد تشغيل الأمر.",
             ["No coordinate records were found in this file."] = "لم يُعثر على سجلات إحداثيات في هذا الملف.",
             // survey import/export
             ["Custom order..."] = "ترتيب مخصص...",["Points file (txt, csv or xlsx):"] = "ملف النقاط (txt أو csv أو xlsx):",["Column order:"] = "ترتيب الأعمدة:",["Add text labels (number and code)"] = "إضافة كتابة نصية (الرقم والكود)",["Text height:"] = "ارتفاع النص:",
@@ -300,7 +310,7 @@ namespace BPlus.LiveMap
             ["As in the layout"] = "كما في اللوحة",["Plot line weights"] = "طباعة سماكات الخطوط",["Fit"] = "ملاءمة",
             ["This drawing has unsaved changes.\r\n\r\nPlotting talks to the printer drivers, and a driver problem can close AutoCAD without warning.\r\nSave the drawing first?"] = "في هذا الرسم تغييرات غير محفوظة.\r\n\r\nتتعامل الطباعة مع برامج تشغيل الطابعات، وقد تُغلق مشكلة في أحدها أوتوكاد دون إنذار.\r\nهل تحفظ الرسم أولًا؟",
             // app
-            ["No Google key is saved. Click Live map > Options > Settings and Google key, paste your key, tick the terms and press Save."] = "لا يوجد مفتاح Google محفوظ. انقر الخريطة الحية > خيارات > الإعدادات ومفتاح Google، والصق مفتاحك، وعلّم الشروط، ثم اضغط حفظ.",
+            ["No Google key is saved. Click Settings > Live Map settings and Google key, paste your key, tick the terms and press Save."] = "لا يوجد مفتاح Google محفوظ. انقر الإعدادات > إعدادات الخريطة الحية ومفتاح Google، والصق مفتاحك، وعلّم الشروط، ثم اضغط حفظ.",
             ["Map opacity percent (10-100)"] = "نسبة شفافية الخريطة (10-100)",
             ["Word to look for in the coordinate library (e.g. GRF17, Saudi, UTM; Enter = everything): "] = "كلمة للبحث عنها في مكتبة الإحداثيات (مثل GRF17 أو Saudi أو UTM؛ Enter = الكل): ",
             // sinks
@@ -320,7 +330,7 @@ namespace BPlus.LiveMap
             ["This build has no map server address. Use your own Google key in BPGMAPSET."] = "لا يحتوي هذا الإصدار عنوان خادم خرائط. استخدم مفتاح Google الخاص بك في BPGMAPSET.",["The map server gave an unexpected answer."] = "أعطى خادم الخرائط ردًا غير متوقع.",
             ["The view is not a plan view. Run PLAN, then World, to see the live map."] = "المنظر ليس منظرًا علويًا. شغّل PLAN ثم World لرؤية الخريطة الحية.",
             ["This drawing has no coordinate system yet. Run BPGMAPCS to choose one."] = "لا يوجد نظام إحداثيات لهذا الرسم بعد. شغّل BPGMAPCS لاختيار نظام.",
-            ["No Google key is saved, so the live map was turned off. Open Live map > Options > Settings and Google key and paste your key."] = "لا يوجد مفتاح Google محفوظ، لذا أُوقفت الخريطة الحية. افتح الخريطة الحية > خيارات > الإعدادات ومفتاح Google والصق مفتاحك.",
+            ["No Google key is saved, so the live map was turned off. Open Settings > Live Map settings and Google key and paste your key."] = "لا يوجد مفتاح Google محفوظ، لذا أُوقفت الخريطة الحية. افتح الإعدادات > إعدادات الخريطة الحية ومفتاح Google والصق مفتاحك.",
             ["Could not get a tile."] = "تعذّر الحصول على مربع الخريطة.",
             // assemblies
             ["Kerb: A = height (m). The surface after it is that much higher."] = "الحجر: A = الارتفاع (م). يعلو السطح بعده بهذا المقدار.",["Median: width in the centre. A = kerb height (m) on both sides."] = "الجزيرة الوسطية: العرض في المنتصف. A = ارتفاع الحجر (م) على الجانبين.",

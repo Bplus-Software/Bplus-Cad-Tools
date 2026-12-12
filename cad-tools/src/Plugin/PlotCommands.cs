@@ -87,12 +87,12 @@ namespace BPlus.LiveMap
     {
         const string PdfDevice = "DWG To PDF.pc3";
 
-        static string ScaleText(Layout lo, double unit)
+        static string ScaleText(Layout lo)
         {
             try
             {
                 if (lo.UseStandardScale) return lo.StdScaleType == StdScaleType.ScaleToFit ? "Fit" : lo.StdScaleType.ToString().Replace("Scale", "").Replace("To", ":").Replace("_", ":");
-                var cs = lo.CustomPrintScale; if (cs.Numerator > 0 && cs.Denominator > 0 && lo.PlotPaperUnits == PlotPaperUnit.Millimeters) return "1:" + (cs.Denominator * 1000.0 * unit / cs.Numerator).ToString("0.##", CultureInfo.InvariantCulture);
+                var cs = lo.CustomPrintScale; if (cs.Numerator > 0 && cs.Denominator > 0) return "1:" + (cs.Denominator / cs.Numerator).ToString("0.########", CultureInfo.InvariantCulture);
             }
             catch { }
             return "";
@@ -108,7 +108,7 @@ namespace BPlus.LiveMap
             try { using (var ps = new PlotSettings(src.ModelType)) { ps.CopyFrom(src); return PlotSettingsValidator.Current.GetLocaleMediaName(ps, c); } } catch { return c; }
         }
 
-        static PlotInfo BuildInfo(Layout lo, PlotChoice ch, double unit, out string how, out PlotSettings keep)
+        static PlotInfo BuildInfo(Layout lo, PlotChoice ch, out string how, out PlotSettings keep)
         {
             var psv = PlotSettingsValidator.Current; var pi = new PlotInfo { Layout = lo.ObjectId }; how = "";
             bool hasDevice = !string.IsNullOrEmpty(lo.PlotConfigurationName) && !lo.PlotConfigurationName.Equals("None", StringComparison.OrdinalIgnoreCase);
@@ -128,7 +128,7 @@ namespace BPlus.LiveMap
                         catch { throw new System.Exception("the printer '" + ch.Device + "' does not accept the paper '" + ch.MediaCanonical + "'. Nothing was plotted. Choose another paper or printer."); }
                     }, true);
                     step("units", () => psv.SetPlotPaperUnits(ps, PlotPaperUnit.Millimeters), false);
-                    step("plot area", () => psv.SetPlotType(ps, Autodesk.AutoCAD.DatabaseServices.PlotType.Layout), false);
+
                     // Orientation follows the layout (never forced to portrait). Compare the layout's sheet with the chosen paper.
                     double lw0 = 0, lh0 = 0, pw0 = 0, ph0 = 0; bool sameSheet = false;
                     step("rotation", () =>
@@ -147,16 +147,39 @@ namespace BPlus.LiveMap
                     step("centre", () => psv.SetPlotCentered(ps, false), false);
                     step("origin", () => psv.SetPlotOrigin(ps, new Autodesk.AutoCAD.Geometry.Point2d(0, 0)), false);
                     // Fit = 1:1 when the paper is the layout's own sheet. On a different paper size, 1:1 would crop the drawing, so shrink to fit instead.
-                    step("scale", () => { psv.SetUseStandardScale(ps, true); psv.SetStdScaleType(ps, sameSheet ? StdScaleType.StdScale1To1 : StdScaleType.ScaleToFit); if (!sameSheet) { psv.SetPlotCentered(ps, true); } }, false);
+                    bool sameSheetFit = ratio == 0 && sameSheet;
+                    // Autodesk does not support Fit to Paper with PlotType.Layout.
+                    var area = ratio == 0 && !sameSheetFit ? Autodesk.AutoCAD.DatabaseServices.PlotType.Extents : Autodesk.AutoCAD.DatabaseServices.PlotType.Layout;
+                    step("plot area", () => psv.SetPlotType(ps, area), true);
+                    if (ratio < 0) throw new InvalidOperationException("Invalid plot scale: " + ch.Scale);
+                    step("scale", () =>
+                    {
+                        if (ratio > 0)
+                        {
+                            psv.SetUseStandardScale(ps, false);
+                            // Layout coordinates represent paper units, rather than model-space DWG units.
+                            double mmPerUnit = lo.PlotPaperUnits == PlotPaperUnit.Inches ? 25.4 : 1;
+                            psv.SetCustomPrintScale(ps, new CustomScale(1, ratio / mmPerUnit));
+                            var scale = ps.CustomPrintScale;
+                            if (ps.UseStandardScale || Math.Abs(scale.Numerator / scale.Denominator - mmPerUnit / ratio) > Math.Abs(mmPerUnit / ratio) * 1e-8)
+                                throw new InvalidOperationException("The plotter did not accept the requested scale.");
+                        }
+                        else
+                        {
+                            psv.SetUseStandardScale(ps, true);
+                            psv.SetStdScaleType(ps, sameSheetFit ? StdScaleType.StdScale1To1 : StdScaleType.ScaleToFit);
+                        }
+                    }, true);
+                    if (ratio == 0 && !sameSheetFit) step("centre", () => psv.SetPlotCentered(ps, true), true);
                     if (!string.IsNullOrEmpty(ch.Style)) step("plot style", () => psv.SetCurrentStyleSheet(ps, ch.Style), false);
                     step("line weights", () => ps.PrintLineweights = ch.Lineweights, false);
                     // Read back what the printer driver really accepted. A wrong value gives a cut or wrongly sized sheet, so stop here with a clear message.
                     string bad = null;
-                    try { if (ps.PlotType != Autodesk.AutoCAD.DatabaseServices.PlotType.Layout) bad = "plot area is " + ps.PlotType + " instead of Layout"; } catch { }
+                    try { if (ps.PlotType != area) bad = "plot area is " + ps.PlotType + " instead of " + area; } catch { }
                     try { if (bad == null && ps.PlotPaperUnits != PlotPaperUnit.Millimeters) bad = "paper units are not millimetres"; } catch { }
                     try { if (bad == null && !string.IsNullOrEmpty(ch.MediaCanonical) && !string.Equals(ps.CanonicalMediaName, ch.MediaCanonical, StringComparison.OrdinalIgnoreCase)) bad = "paper is " + ps.CanonicalMediaName + " instead of " + ch.MediaCanonical; } catch { }
                     if (bad != null) throw new System.Exception("layout " + lo.LayoutName + ": " + bad + ". Nothing was plotted for it.");
-                    how = (hasDevice || !ch.OwnSetup ? "my settings" : "my settings (the layout has no printer set)") + ", paper " + pw0.ToString("0") + "x" + ph0.ToString("0") + " mm, " + (sameSheet ? "scale 1:1 (same sheet and margins)" : "fit to paper, centred");
+                    how = (hasDevice || !ch.OwnSetup ? "my settings" : "my settings (the layout has no printer set)") + ", paper " + pw0.ToString("0") + "x" + ph0.ToString("0") + " mm, " + (ratio > 0 ? "scale 1:" + ratio.ToString("0.########", CultureInfo.InvariantCulture) : sameSheetFit ? "scale 1:1 (same sheet and margins)" : "fit drawing extents to paper, centred");
                 }
                 else
                 {
@@ -210,13 +233,13 @@ namespace BPlus.LiveMap
             {
                 var doc = Doc; var ed = doc.Editor; var db = doc.Database; var inv = CultureInfo.InvariantCulture;
                 if (PlotFactory.ProcessPlotState != ProcessPlotState.NotPlotting) { ed.WriteMessage(Ar.T("\n[B+] AutoCAD is plotting right now. Wait for it to finish.\n")); return; }
-                Log.Write("BPPLOT: start"); double unit = DrawingCs.UnitToMetre(db); string drawing = Path.GetFileNameWithoutExtension(doc.Name);
+                Log.Write("BPPLOT: start"); string drawing = Path.GetFileNameWithoutExtension(doc.Name);
                 var rows = new List<LayoutRow>();
                 using (var tr = db.TransactionManager.StartTransaction())
                 {
                     var ld = (DBDictionary)tr.GetObject(db.LayoutDictionaryId, OpenMode.ForRead); var list = new List<Layout>();
                     foreach (DBDictionaryEntry en in ld) { var lo = (Layout)tr.GetObject(en.Value, OpenMode.ForRead); if (!lo.ModelType) list.Add(lo); }
-                    Log.Write("BPPLOT: reading " + list.Count + " layouts"); foreach (var lo in list.OrderBy(l => l.TabOrder)) rows.Add(new LayoutRow { Name = lo.LayoutName, Setup = string.IsNullOrEmpty(lo.PlotSettingsName) ? "(none)" : lo.PlotSettingsName, Paper = MediaText(lo), Scale = ScaleText(lo, unit), Canon = SafeCanon(lo) });
+                    Log.Write("BPPLOT: reading " + list.Count + " layouts"); foreach (var lo in list.OrderBy(l => l.TabOrder)) rows.Add(new LayoutRow { Name = lo.LayoutName, Setup = string.IsNullOrEmpty(lo.PlotSettingsName) ? "(none)" : lo.PlotSettingsName, Paper = MediaText(lo), Scale = ScaleText(lo), Canon = SafeCanon(lo) });
                     tr.Commit();
                 }
                 if (rows.Count == 0) { ed.WriteMessage(Ar.T("\n[B+] This drawing has no layouts (only the Model tab).\n")); return; }
@@ -257,7 +280,7 @@ namespace BPlus.LiveMap
                                     {
                                         var ld = (DBDictionary)tr.GetObject(db.LayoutDictionaryId, OpenMode.ForRead);
                                         var lo = (Layout)tr.GetObject(ld.GetAt(name), OpenMode.ForRead); string how; PlotSettings keep;
-                                        var pi = BuildInfo(lo, ch.For(name), unit, out how, out keep); keepers.Add(keep); pis.Add(new KeyValuePair<string, PlotInfo>(name, pi));
+                                        var pi = BuildInfo(lo, ch.For(name), out how, out keep); keepers.Add(keep); pis.Add(new KeyValuePair<string, PlotInfo>(name, pi));
                                         tr.Commit();
                                     }
                                 }

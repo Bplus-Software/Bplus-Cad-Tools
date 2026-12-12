@@ -37,7 +37,7 @@ namespace BPlus.LiveMap
                 var ok = Theme.Btn("Join", 350, 448, 100, true); var cancel = Theme.Btn("Cancel", 460, 448, 80);
                 Func<JoinChoice> read = () =>
                 {
-                    double t; if (!double.TryParse(tol.Text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out t) || t < 0) return null;
+                    double t; if (!Theme.TryNum(tol.Text, out t) || t < 0) return null;
                     return new JoinChoice { Tol = t, Mode = r1.Checked ? JoinMode.Extend : r2.Checked ? JoinMode.Straight : JoinMode.Touch, Keep = keep.Checked };
                 };
                 Action refresh = () =>

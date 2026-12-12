@@ -118,7 +118,13 @@ namespace BPlus.LiveMap
                 double diag = Math.Sqrt((ex1 - ex0) * (ex1 - ex0) + (ey1 - ey0) * (ey1 - ey0)), scale = DrawingScale(db);
                 double autoTh = scale > 1.0001 ? 0.0025 * scale : ProfileMath.NiceStep(diag / 250.0);
                 var ch = ContourUi.Ask(found, Contour.SuggestInterval(zmax - zmin), tris != null, autoTh); if (ch == null) return;
-                var levels = Contour.Levels(zmin, zmax, ch.Interval);
+                List<double> levels;
+                try { levels = Contour.Levels(zmin, zmax, ch.Interval); }
+                catch (ArgumentOutOfRangeException)
+                {
+                    ed.WriteMessage(Ar.T("\n[B+] The contour interval is too small for this elevation range. Use a larger interval.\n"));
+                    return;
+                }
                 if (levels.Count == 0) { ed.WriteMessage(Ar.T("\n[B+] No contour level falls inside the heights with this interval.\n")); return; }
                 var lines = new List<ContourLine>();
                 foreach (var l in levels) lines.AddRange(grid != null ? Contour.FromGrid(grid, l) : Contour.FromTris(tris, l, ch.MaxEdge));
