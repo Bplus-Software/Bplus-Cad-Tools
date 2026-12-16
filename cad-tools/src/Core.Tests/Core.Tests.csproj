@@ -7,4 +7,5 @@
     <ProjectReference Include="..\Core\Core.csproj" />
   </ItemGroup>
   <ItemGroup><Compile Include="..\Installer\InstallLogic.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\Plugin\RibbonLayout.cs" /></ItemGroup>
 </Project>

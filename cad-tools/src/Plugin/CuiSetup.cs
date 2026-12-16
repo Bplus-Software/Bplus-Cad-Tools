@@ -84,24 +84,33 @@ namespace BPlus.LiveMap
                 var grp = new MacroGroup("B+ CAD Tools", mg); if (!mg.MacroGroups.Contains(grp.Name)) mg.MacroGroups.Add(grp);
                 var root = mg.RibbonRoot; var tab = new RibbonTabSource(root) { Name = TabName, Text = TabName, Id = TabId }; root.RibbonTabSources.Add(tab);
                 int pn = 0;
-                foreach (var kv in Ribbon.Layout())
+                foreach (var panel in RibbonLayout.Create(Ar.T))
                 {
-                    var parts = kv.Key.Split('|'); string title = parts[0]; int rows = int.Parse(parts[1]); var btns = kv.Value; pn++;
+                    string title = panel.Title; int rows = RibbonLayout.Rows; var btns = panel.Buttons; pn++;
                     var ps = new RibbonPanelSource(root) { Name = title, Text = title, Id = "BPLUS_PANEL_" + pn }; root.RibbonPanelSources.Add(ps);
                     var top = new RibbonRow(ps); ps.Items.Add(top);
-                    for (int c = 0; c < (btns.Length + rows - 1) / rows; c++)
+                    if (panel.Large) AddButton(top, 0, RibbonButtonStyle.LargeWithText);
+                    for (int c = 0; !panel.Large && c < (btns.Length + rows - 1) / rows; c++)
                     {
                         var rp = new RibbonRowPanel(top); top.Items.Add(rp);
                         for (int rr = 0; rr < rows; rr++)
                         {
-                            int i = c * rows + rr; if (i >= btns.Length) break; var b = btns[i];
-                            string s16 = Path.Combine(icons, b[2] + "16.png"), s32 = Path.Combine(icons, b[2] + "32.png"); Ribbon.SavePng(16, b[2], s16); Ribbon.SavePng(32, b[2], s32);
-                            var mm = grp.CreateMenuMacro(b[0].Replace("\n", " "), "^C^C" + b[1].Trim(), "BPLUS_" + b[1].Trim(), b[3], MacroType.Any, s16, s32, null);
+                            int i = c * rows + rr; if (i >= btns.Length) break;
                             var row = new RibbonRow(rp); rp.Items.Add(row);
-                            var btn = new RibbonCommandButton(row) { ButtonStyle = RibbonButtonStyle.SmallWithText, MacroID = mm.ElementID, Id = "BPLUS_BTN_" + pn + "_" + i, Text = b[0].Replace("\n", " ") }; row.Items.Add(btn);
+                            AddButton(row, i, RibbonButtonStyle.SmallWithText);
                         }
                     }
                     var pr = new RibbonPanelSourceReference(tab) { PanelId = ps.ElementID }; tab.Items.Add(pr);
+
+                    void AddButton(RibbonRow row, int i, RibbonButtonStyle style)
+                    {
+                        var b = btns[i];
+                        string s16 = Path.Combine(icons, b.Icon + "16.png"), s32 = Path.Combine(icons, b.Icon + "32.png");
+                        Ribbon.SavePng(16, b.Icon, s16); Ribbon.SavePng(32, b.Icon, s32);
+                        var mm = grp.CreateMenuMacro(b.FullLabel, "^C^C" + b.Command.Trim(), "BPLUS_" + b.Command.Trim(), b.Tip, MacroType.Any, s16, s32, null);
+                        var btn = new RibbonCommandButton(row) { ButtonStyle = style, MacroID = mm.ElementID, Id = "BPLUS_BTN_" + pn + "_" + i, Text = b.Label };
+                        row.Items.Add(btn);
+                    }
                 }
                 cs.Save();
                 var back = new CustomizationSection(PartialPath); if (!back.MenuGroup.RibbonRoot.RibbonTabSources.Cast<RibbonTabSource>().Any(t => t.Name == TabName)) return "the file did not read back";
