@@ -58,6 +58,10 @@ namespace BPlus.LiveMap
             ["Import points"] = "استيراد النقاط",["Import a points file (txt, csv, xlsx) as points with codes and layers"] = "استيراد ملف نقاط (txt أو csv أو xlsx) على هيئة نقاط بأكوادها وطبقاتها",
             ["Show / hide"] = "إظهار / إخفاء",["Show or hide point categories"] = "إظهار فئات النقاط أو إخفاؤها",
             ["Connect points"] = "وصل النقاط",["Draw lines through points by code and point number"] = "رسم خطوط تمر بالنقاط حسب الكود ورقم النقطة",
+            // Short ribbon button labels; full names are retained in their tooltips.
+            ["Verts to points"] = "رؤوس إلى نقاط", ["Coord system"] = "نظام الإحداثيات",
+            ["Convert coords"] = "تحويل الإحداثيات", ["Auto dims"] = "أبعاد تلقائية",
+            ["Pick coords"] = "قراءة الإحداثيات", ["Updates"] = "التحديثات",
             ["Vertices to points"] = "رؤوس إلى نقاط",["Make a numbered point at every vertex"] = "إنشاء نقطة مرقمة عند كل رأس",
             ["Convert points"] = "تحويل النقاط",["Convert AutoCAD points to Civil 3D COGO points and back. Needs Civil 3D"] = "تحويل نقاط أوتوكاد إلى نقاط COGO في Civil 3D والعكس. يتطلب Civil 3D",
             ["QA / QC"] = "فحص الجودة",["Check points: repeated numbers, duplicates, missing code or elevation, spikes"] = "فحص النقاط: الأرقام المكررة والنقاط المتطابقة والكود أو المنسوب الناقص والقيم الشاذة",

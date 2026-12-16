@@ -52,24 +52,17 @@ namespace BPlus.LiveMap
         {
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(Icon(size, kind))); using (var fs = File.Create(path)) enc.Save(fs);
         }
-        /// <summary>The button list, shared by the tab built in code and the menu file: panel title, rows, buttons {text, command, icon, tip}.</summary>
-        public static List<KeyValuePair<string, string[][]>> Layout() { MakeTab(); return _layout; }
-        static List<KeyValuePair<string, string[][]>> _layout = new List<KeyValuePair<string, string[][]>>();
-
         static RibbonTab MakeTab()
         {
-                _layout.Clear();
-                var tab = new RibbonTab { Title = "B+ CAD Tools", Id = TabId };
-                AddStackPanel(tab, "Points", 3, L("Import points", "BPIMPORT ", "import", "Import a points file (txt, csv, xlsx) as points with codes and layers"), L("Show / hide", "BPISOLATE ", "layers", "Show or hide point categories"), L("Connect points", "BPCONNECT ", "connect", "Draw lines through points by code and point number"), L("Vertices to points", "BPVERTS ", "verts", "Make a numbered point at every vertex"), L("Convert points", "BPCONVPTS ", "convpts", "Convert AutoCAD points to Civil 3D COGO points and back. Needs Civil 3D"), L("QA / QC", "BPQAQC ", "qa", "Check points: repeated numbers, duplicates, missing code or elevation, spikes"), L("Shift", "BPSHIFT ", "shift", "Move the selection by dE, dN, dZ, or orient a plan: by one point, or by several points with real coordinates"));
-                AddStackPanel(tab, "Quick design", 3, L("Parking", "BPPARKING ", "parking", "Draw parking stalls (parallel, 90 or 45 degrees) along a line, with editable sizes"), L("Auto parking", "BPPARKAUTO ", "parkauto", "Pick a closed area and the stalls are laid out to fit: stall type and sizes, aisle, setback, accessible stalls at the row ends, numbering and a summary table"), L("Quick profile", "BPPROFILE ", "profile", "Quick longitudinal profile along a line from points or the line's own levels (drawn as plain geometry, not a Civil 3D profile)"), L("Quick section", "BPSECTION ", "section", "Cross-sections along a line from points and/or a typical or existing road (lanes, sidewalks). Drawn as plain geometry, not Civil 3D sections"), L("Quick contour", "BPCONTOUR ", "contour", "Contour lines from points, 3D faces or a Civil 3D surface: interval, index lines, elevation labels, colour by class or level (drawn as plain polylines)"), L("Grid", "BPGRID ", "grid", "Fill a closed polyline with a grid of rectangles (spacing along X and Y, angle), with optional points at the intersections, levels from a Civil 3D surface"), L("Grid axes", "BPAXIS ", "axis", "Grid axes with bubbles (number, letter or text), automatic or by clicking each axis, in any colour and shape, with automatic or manual dimensions"));
-                AddStackPanel(tab, "Coordinates", 3, L("Coordinate system", "BPGMAPCS ", "cs", "Choose the coordinate system of the drawing: search by name, EPSG or country"), L("Convert coordinates", "BPCONVCS ", "convcs", "Convert selected objects or a coordinate file from one coordinate system to another"), L("Traverse", "BPTRAVERSE ", "traverse", "Adjust a traverse (Bowditch) from the points' coordinates: misclosure, precision, corrected points and an optional table"), L("Units to meters", "BPUNITS ", "units", "Set the drawing units to meters (DWG units, UNITS, Civil 3D settings): labels only or convert and scale"), L("Scale factor", "BPSCALEFACTOR ", "scalef", "Scale factor from the coordinate system (grid to ground) or between drawing and field coordinates"));
-                AddStackPanel(tab, "Edit", 3, L("Offset", "BPOFFSET ", "offset", "Offset lines, arcs, circles and polylines to one or both sides, with an option for points at the vertices"), L("Join", "BPJOIN ", "join", "Join lines, polylines and arcs, closing small gaps"), L("Trim", "BPTRIM ", "trim", "Trim to a closed boundary: keep inside or outside"), L("Label", "BPLABEL ", "label", "Write length and area next to the selected polylines"), L("Auto leader", "BPLEADER ", "leader", "Select shapes: make a leader from each with its length or area"), L("Merge hatch", "BPHATCHMERGE ", "merge", "Combine several hatches into one"), L("Split hatch", "BPHATCHSPLIT ", "split", "Split a hatch into one hatch per separate area"));
-                AddStackPanel(tab, "Measure", 3, L("Area", "BPAREA ", "area", "Area of closed polylines in m2, with perimeter in m"), L("Distance", "BPDIST ", "dist", "Distance, azimuth and bearing between two points"), L("Auto dimensions", "BPDIMAUTO ", "dimauto", "Pick shapes and every side is dimensioned on the outside (horizontal, vertical or aligned), with overall width and height, circles and arcs, as native dimensions"), L("Chain length", "BPCHAIN ", "chain", "Length along many picked points, with each segment"), L("Area by points", "BPAREAPTS ", "areapts", "Area and perimeter of picked corners"), L("Angle", "BPANGLE ", "angle", "Angle between two lines, from three points"), L("Pick coordinates", "BPPICK ", "pickxy", "E, N, Z of picked points, with latitude and longitude when a coordinate system is set"));
-                AddStackPanel(tab, "Quantities", 3, L("Sinks", "BPSINKS ", "sinks", "Find where water collects on a surface: sinks with E, N, Z, depth, area and volume"), L("Cut and fill", "BPCUTFILL ", "cutfill", "Cut and fill volumes (m3) between the ground and another surface, a level or a plane"), L("Lengths", "BPLENGTHS ", "lengths", "List length and area of selected polylines, with table, CSV and labels"));
-                AddStackPanel(tab, "Plot", 3, L("Plot layouts", "BPPLOT ", "plot", "Plot the layouts you tick: each layout's own page setup or your settings, to PDF or a printer"));
-                AddStackPanel(tab, "Output", 3, L("Export points", "BPEXPORT ", "export", "Export points to a clean text or csv file"), L("Coordinates", "BPCOORD ", "coord", "Write E and N at points and vertices"));
-                AddStackPanel(tab, "Settings", 3, L("Settings", "BPSETTINGS ", "sliders", "Options, point defaults, updates"), L("Check updates", "BPUPDATE ", "update", "Check GitHub for a newer version and install it"), L("About", "BPABOUT ", "about", "Version and where settings are kept"), L("Clean drawing", "BPCLEAN ", "clean", "Remove empty layers, unused blocks and styles, zero-length objects (and duplicates if ticked) to make the file smaller. Saves a backup first"));
-                return tab;
+            var tab = new RibbonTab { Title = TabTitle, Id = TabId };
+            foreach (var panel in RibbonLayout.Create(Ar.T))
+            {
+                var src = new RibbonPanelSource { Title = panel.Title };
+                if (panel.Large) src.Items.Add(Button(panel.Buttons[0], true));
+                else AddStack(src, panel.Buttons);
+                tab.Panels.Add(new RibbonPanel { Source = src });
+            }
+            return tab;
         }
 
         static bool TryBuild()
@@ -87,48 +80,47 @@ namespace BPlus.LiveMap
         }
 
 
-        static RibbonButton Small(string[] b)
+        static RibbonButton Button(RibbonLayout.Button b, bool large)
         {
-            return new RibbonButton { Text = b[0].Replace("\n", " "), ShowText = true, ShowImage = true, Size = RibbonItemSize.Standard, Orientation = System.Windows.Controls.Orientation.Horizontal, Image = Icon(16, b[2]), LargeImage = Icon(32, b[2]), CommandHandler = new Cmd(b[1]), CommandParameter = b[1], ToolTip = b[3] };
-        }
-        /// <summary>Small buttons stacked in columns of up to 'rows' (plain buttons, no dropdowns), so the tab stays short.</summary>
-        static void AddStack(RibbonPanelSource src, int rows, params string[][] btns)
-        {
-            var rp = new RibbonRowPanel();
-            for (int r = 0; r < rows; r++)
+            return new RibbonButton
             {
-                bool any = false;
-                for (int i = r; i < btns.Length; i += rows) { var sb = Small(btns[i]); int mx = 0; for (int j = i - r; j < Math.Min(btns.Length, i - r + rows); j++) mx = Math.Max(mx, btns[j][0].Replace("\n", " ").Length); sb.Width = Math.Max(84, mx * 6.9 + 44); rp.Items.Add(sb); any = true; }
-                if (any && r < rows - 1 && r + 1 < btns.Length) rp.Items.Add(new RibbonRowBreak());
+                Text = b.Label, ShowText = true, ShowImage = true,
+                Size = large ? RibbonItemSize.Large : RibbonItemSize.Standard,
+                Orientation = large ? System.Windows.Controls.Orientation.Vertical : System.Windows.Controls.Orientation.Horizontal,
+                Image = Icon(16, b.Icon), LargeImage = Icon(32, b.Icon), CommandHandler = new Cmd(b.Command),
+                CommandParameter = b.Command, ToolTip = b.Tip
+            };
+        }
+
+        static void AddStack(RibbonPanelSource src, RibbonLayout.Button[] buttons)
+        {
+            const int rows = RibbonLayout.Rows;
+            var rp = new RibbonRowPanel();
+            var widths = new double[(buttons.Length + rows - 1) / rows];
+            var font = new System.Windows.Media.Typeface(System.Windows.SystemFonts.MessageFontFamily,
+                System.Windows.FontStyles.Normal, System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal);
+            var locale = System.Globalization.CultureInfo.CurrentUICulture;
+            var flow = Ar.On ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
+            var rc = ComponentManager.Ribbon;
+            var dpi = rc == null ? 1.0 : System.Windows.Media.VisualTreeHelper.GetDpi(rc).PixelsPerDip;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                var text = new System.Windows.Media.FormattedText(buttons[i].Label, locale, flow, font,
+                    System.Windows.SystemFonts.MessageFontSize, System.Windows.Media.Brushes.Black, dpi);
+                widths[i / rows] = Math.Max(widths[i / rows], RibbonLayout.StackWidth(text.Width));
+            }
+            for (int r = 0; r < Math.Min(rows, buttons.Length); r++)
+            {
+                if (r > 0) rp.Items.Add(new RibbonRowBreak());
+                for (int i = r; i < buttons.Length; i += rows)
+                {
+                    var button = Button(buttons[i], false);
+                    button.Width = widths[i / rows];
+                    rp.Items.Add(button);
+                }
             }
             src.Items.Add(rp);
         }
-        static void AddStackPanel(RibbonTab tab, string title, int rows, params string[][] btns)
-        {
-            title = Ar.T(title);
-            _layout.Add(new KeyValuePair<string, string[][]>(title + "|" + rows, btns));
-            var src = new RibbonPanelSource { Title = title }; AddStack(src, rows, btns); tab.Panels.Add(new RibbonPanel { Source = src });
-        }
-        /// <summary>Live map (large) with Map options and the coordinate system stacked beside it.</summary>
-        static void AddMapPanel(RibbonTab tab, params string[][] settings)
-        {
-            var src = new RibbonPanelSource { Title = "Live Map" };
-            src.Items.Add(new RibbonButton { Text = "Live\nmap", ShowText = true, ShowImage = true, Size = RibbonItemSize.Large, Orientation = System.Windows.Controls.Orientation.Vertical, LargeImage = Icon(32, "map"), Image = Icon(16, "map"), CommandHandler = new Cmd("BPGMAP "), CommandParameter = "BPGMAP ", ToolTip = "Show or hide the live Google map behind the drawing" });
-            var all = new List<string[]> { L("Map options", "BPMAPOPT ", "gear", "Map type, opacity, refresh, coordinate system and Google key") }; all.AddRange(settings);
-            AddStack(src, 3, all.ToArray());
-            tab.Panels.Add(new RibbonPanel { Source = src });
-        }
-
-        static string[] L(string text, string cmd, string icon, string tip) { return new[] { Ar.T(text), cmd, icon, Ar.T(tip) }; }
-        static void AddPanel(RibbonTab tab, string title, params string[][] btns)
-        {
-            var src = new RibbonPanelSource { Title = title };
-            foreach (var b in btns)
-                src.Items.Add(new RibbonButton { Text = b[0], ShowText = true, ShowImage = true, Size = RibbonItemSize.Large, Orientation = System.Windows.Controls.Orientation.Vertical, LargeImage = Icon(32, b[2]), Image = Icon(16, b[2]), CommandHandler = new Cmd(b[1]), CommandParameter = b[1], ToolTip = b[3] });
-            tab.Panels.Add(new RibbonPanel { Source = src });
-        }
-
-        static RibbonButton Item(string text, string cmd) { return new RibbonButton { Text = text, ShowText = true, ShowImage = false, CommandHandler = new Cmd(), CommandParameter = cmd }; }
 
         sealed class Cmd : System.Windows.Input.ICommand
         {
