@@ -38,7 +38,7 @@ namespace BPlus.LiveMap
                 if (psr.Status != PromptStatus.OK) return;
                 var ids = psr.Value.GetObjectIds();
                 var ch = OffsetUi.Show(ids.Length); if (ch == null) return;
-                int shapesDone = 0, skipped = 0, curves = 0, points = 0, noPts = 0;
+                int shapesDone = 0, skipped = 0, retained = 0, curves = 0, points = 0, noPts = 0;
                 using (doc.LockDocument())
                 using (var tr = db.TransactionManager.StartTransaction())
                 {
@@ -49,7 +49,7 @@ namespace BPlus.LiveMap
                     foreach (var id in ids)
                     {
                         var src = tr.GetObject(id, OpenMode.ForRead) as Curve; if (src == null) { skipped++; continue; }
-                        int made = 0;
+                        int made = 0, completed = 0;
                         foreach (bool left in sides)
                             for (int k = 1; k <= ch.Copies; k++)
                             {
@@ -57,10 +57,12 @@ namespace BPlus.LiveMap
                                 try
                                 {
                                     res = src.GetOffsetCurves(d);
-                                    if (res.Count > 0 && IsLeft(src, (Curve)res[0]) != left) { foreach (DBObject o in res) o.Dispose(); res = src.GetOffsetCurves(-d); }
+                                    if (res.Count == 0 || IsLeft(src, (Curve)res[0]) != left) { foreach (DBObject o in res) o.Dispose(); res = src.GetOffsetCurves(-d); }
+                                    if (res.Count > 0 && IsLeft(src, (Curve)res[0]) != left) { foreach (DBObject o in res) o.Dispose(); res = null; }
                                 }
                                 catch { res = null; }
                                 if (res == null || res.Count == 0) continue;
+                                int before = made;
                                 foreach (DBObject o in res)
                                 {
                                     var c = o as Curve; if (c == null) { o.Dispose(); continue; }
@@ -73,14 +75,16 @@ namespace BPlus.LiveMap
                                         if (pts.Count == 0) noPts++;
                                     }
                                 }
+                                if (made > before) completed++;
                             }
                         if (made == 0) { skipped++; continue; }
                         shapesDone++;
-                        if (!ch.KeepOriginal) { src.UpgradeOpen(); src.Erase(); }
+                        if (!ch.KeepOriginal && completed == sides.Length * ch.Copies) { src.UpgradeOpen(); src.Erase(); }
+                        else if (!ch.KeepOriginal) retained++;
                     }
                     tr.Commit();
                 }
-                ed.WriteMessage(Ar.T("\n[B+] Offset: ") + shapesDone + Ar.T(" shape(s), ") + curves + Ar.T(" new curve(s)") + (ch.Vertices ? Ar.T(", ") + points + Ar.T(" point(s) on BP-OFFSET-PT") : "") + (skipped > 0 ? Ar.T(". Skipped (could not offset): ") + skipped : "") + (noPts > 0 ? Ar.T(". Circles have no vertices, so no points.") : "") + Ar.T(". One UNDO removes the result. Not tested in real AutoCAD yet: check the result before relying on it.") + "\n");
+                ed.WriteMessage(Ar.T("\n[B+] Offset: ") + shapesDone + Ar.T(" shape(s), ") + curves + Ar.T(" new curve(s)") + (ch.Vertices ? Ar.T(", ") + points + Ar.T(" point(s) on BP-OFFSET-PT") : "") + (skipped > 0 ? Ar.T(". Skipped (could not offset): ") + skipped : "") + (retained > 0 ? Ar.T(". Originals kept because not every requested offset was made: ") + retained : "") + (noPts > 0 ? Ar.T(". Circles have no vertices, so no points.") : "") + Ar.T(". One UNDO removes the result. Not tested in real AutoCAD yet: check the result before relying on it.") + "\n");
             });
         }
     }

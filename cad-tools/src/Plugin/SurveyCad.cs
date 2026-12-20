@@ -112,33 +112,41 @@ namespace BPlus.LiveMap
 
         public static int Import(Document doc, List<SurveyPoint> pts, CodeRules rules, bool labels, double textH, bool setStyle)
         {
-            if (!(textH > 0) || double.IsNaN(textH) || textH > 5000) textH = 1;
-            var db = doc.Database; int n = 0;
+            var db = doc.Database; int n;
             using (doc.LockDocument())
             using (var tr = db.TransactionManager.StartTransaction())
             {
-                EnsureApp(tr, db);
-                var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite);
-                rules.Apply(pts);
-                foreach (var p in pts)
-                {
-                    short col = ColorFor(rules, p.Category); string cn = SafeName(p.Category);
-                    var lay = EnsureLayer(tr, db, "BP-PT-" + cn, col);
-                    var dp = new DBPoint(new Point3d(p.E, p.N, p.HasZ ? p.Z : 0)) { LayerId = lay };
-                    ms.AppendEntity(dp); tr.AddNewlyCreatedDBObject(dp, true);
-                    dp.XData = new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, XApp), new TypedValue((int)DxfCode.ExtendedDataAsciiString, p.No ?? ""), new TypedValue((int)DxfCode.ExtendedDataAsciiString, p.Desc ?? ""));
-                    if (labels)
-                    {
-                        var tl = EnsureLayer(tr, db, "BP-TXT-" + cn, col);
-                        string text = (p.No ?? "") + (string.IsNullOrEmpty(p.Desc) ? "" : " " + p.Desc);
-                        var t = new DBText { TextString = text, Height = textH, Position = new Point3d(p.E + textH * 0.5, p.N + textH * 0.5, p.HasZ ? p.Z : 0), LayerId = tl };
-                        ms.AppendEntity(t); tr.AddNewlyCreatedDBObject(t, true);
-                    }
-                    n++;
-                }
+                n = Import(db, tr, pts, rules, labels, textH);
                 tr.Commit();
             }
             if (setStyle) PointStyle(true);
+            return n;
+        }
+
+        public static int Import(Database db, Transaction tr, List<SurveyPoint> pts, CodeRules rules, bool labels, double textH)
+        {
+            if (!(textH > 0) || double.IsNaN(textH) || textH > 5000) textH = 1;
+            int n = 0;
+            EnsureApp(tr, db);
+            var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite);
+            rules.Apply(pts);
+            foreach (var p in pts)
+            {
+                if (!CoordConvert.Finite(p.E) || !CoordConvert.Finite(p.N) || (p.HasZ && !CoordConvert.Finite(p.Z))) throw new InvalidOperationException("Invalid coordinate in point " + p.No);
+                short col = ColorFor(rules, p.Category); string cn = SafeName(p.Category);
+                var lay = EnsureLayer(tr, db, "BP-PT-" + cn, col);
+                var dp = new DBPoint(new Point3d(p.E, p.N, p.HasZ ? p.Z : 0)) { LayerId = lay };
+                ms.AppendEntity(dp); tr.AddNewlyCreatedDBObject(dp, true);
+                dp.XData = new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, XApp), new TypedValue((int)DxfCode.ExtendedDataAsciiString, p.No ?? ""), new TypedValue((int)DxfCode.ExtendedDataAsciiString, p.Desc ?? ""));
+                if (labels)
+                {
+                    var tl = EnsureLayer(tr, db, "BP-TXT-" + cn, col);
+                    string text = (p.No ?? "") + (string.IsNullOrEmpty(p.Desc) ? "" : " " + p.Desc);
+                    var t = new DBText { TextString = text, Height = textH, Position = new Point3d(p.E + textH * 0.5, p.N + textH * 0.5, p.HasZ ? p.Z : 0), LayerId = tl };
+                    ms.AppendEntity(t); tr.AddNewlyCreatedDBObject(t, true);
+                }
+                n++;
+            }
             return n;
         }
 

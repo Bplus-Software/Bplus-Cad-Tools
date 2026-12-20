@@ -152,7 +152,7 @@ namespace BPlus.LiveMap
                             {
                                 if (!it.Go) { skipped.Add(it.Src.No); continue; }
                                 var err = CivilBridge.Add(db, mark, it);
-                                if (err != null) { errors.Add(it.Number + ": " + err); continue; }
+                                if (err != null) throw new InvalidOperationException(Ar.T("Point conversion stopped; no conversion was committed.") + " " + it.Number + ": " + err);
                                 done++;
                                 if (!ch.Keep) { var o = mark.GetObject(byId[it.Src], OpenMode.ForWrite); o.Erase(); }
                             }
@@ -160,7 +160,7 @@ namespace BPlus.LiveMap
                         else
                         {
                             var rules = SurveyCad.LoadRules(); var list = plan.Where(i => i.Go).Select(i => i.Src).ToList();
-                            done = SurveyCad.Import(doc, list, rules, false, 1, false);
+                            done = SurveyCad.Import(db, mark, list, rules, false, 1);
                             if (!ch.Keep) foreach (var s in list) { var o = mark.GetObject(byId[s], OpenMode.ForWrite); o.Erase(); }
                         }
                         mark.Commit();

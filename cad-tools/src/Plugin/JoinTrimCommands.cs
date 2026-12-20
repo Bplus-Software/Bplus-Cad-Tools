@@ -118,7 +118,7 @@ namespace BPlus.LiveMap
                     }
                     var pieces = c.GetSplitCurves(new DoubleCollection(u.ToArray()));
                     var keep = new List<Curve>(); var drop = new List<Curve>();
-                    foreach (DBObject d in pieces) { var pc = (Curve)d; try { (Inside(poly, MidOf(pc)) == o.KeepInside ? keep : drop).Add(pc); } catch { drop.Add(pc); } }
+                    foreach (DBObject d in pieces) { var pc = (Curve)d; try { (Inside(poly, MidOf(pc)) == o.KeepInside ? keep : drop).Add(pc); } catch when (!apply) { drop.Add(pc); } }
                     string outcome = drop.Count == 0 ? "whole" : keep.Count == 0 ? (o.KeepInside ? "whole" : "deleted") : "cut";
                     if (!apply || outcome == "whole") { foreach (DBObject d in pieces) d.Dispose(); return outcome; }
                     var orig = (Entity)tr.GetObject(id, OpenMode.ForWrite);

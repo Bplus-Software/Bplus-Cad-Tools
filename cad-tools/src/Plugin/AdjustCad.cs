@@ -43,12 +43,12 @@ namespace BPlus.LiveMap
                 {
                     try
                     {
-                        var en = tr.GetObject(ids[i], replace ? OpenMode.ForWrite : OpenMode.ForRead) as Entity; if (en == null) { skipped++; continue; }
+                        var en = tr.GetObject(ids[i], replace ? OpenMode.ForWrite : OpenMode.ForRead) as Entity; if (en == null) { if (replace) throw new InvalidOperationException(Ar.T("An object could not be opened; no in-place changes were committed.")); skipped++; continue; }
                         if (replace) en.TransformBy(ms[i]);
                         else { var c = en.GetTransformedCopy(ms[i]); c.LayerId = lay; msp.AppendEntity(c); tr.AddNewlyCreatedDBObject(c, true); }
                         done++;
                     }
-                    catch (System.Exception ex) { skipped++; Log.Write("Orient/adjust skipped an object: " + ex.Message); }
+                    catch (System.Exception ex) { if (replace) throw new InvalidOperationException(Ar.T("An object could not be opened or moved; no in-place changes were committed."), ex); skipped++; Log.Write("Orient/adjust skipped an object: " + ex.Message); }
                 }
                 if (extra != null) extra(tr, msp, db);
                 tr.Commit();
@@ -338,7 +338,12 @@ namespace BPlus.LiveMap
                             var m = Matrix3d.Scaling(factor, new Point3d(basePt[0], basePt[1], 0)); int n = 0, sk = 0;
                             using (doc.LockDocument()) using (var tr = doc.Database.TransactionManager.StartTransaction())
                             {
-                                foreach (var id in psr.Value.GetObjectIds()) { try { var en = tr.GetObject(id, OpenMode.ForWrite) as Entity; if (en != null) { en.TransformBy(m); n++; } else sk++; } catch { sk++; } }
+                                foreach (var id in psr.Value.GetObjectIds())
+                                {
+                                    var en = tr.GetObject(id, OpenMode.ForWrite) as Entity;
+                                    if (en == null) throw new InvalidOperationException(Ar.T("An object could not be opened; no in-place changes were committed."));
+                                    en.TransformBy(m); n++;
+                                }
                                 tr.Commit();
                             }
                             ed.WriteMessage(Ar.T("\n[BPlus] Scaled ") + n + Ar.T(" object(s) by ") + factor.ToString("F8", CultureInfo.InvariantCulture) + Ar.T(" about the first point. ") + (sk > 0 ? sk + Ar.T(" could not be changed. ") : "") + Ar.T("UNDO reverses it.\n"));

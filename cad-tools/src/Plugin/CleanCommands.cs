@@ -35,7 +35,7 @@ namespace BPlus.LiveMap
                 var c1 = Card(body, 14, 70, "THIS DRAWING"); c1.Controls.Add(Theme.Lbl(drawing, 16, 30, 636));
                 var info = Theme.Lbl("File size now: " + Mb(s.FileBytes) + "     Objects: " + s.Objects.ToString("N0", CultureInfo.InvariantCulture) + "     Layers: " + s.LayerCount, 16, 48, 636, true); info.Height = 18; c1.Controls.Add(info);
                 var c2 = Card(body, 96, 332, "FOUND (nothing is changed yet)");
-                var items = new[] { Tuple.Create("Empty layers (no objects)", s.Layers, 0), Tuple.Create("Unused blocks", s.Blocks, 1), Tuple.Create("Unused text styles, linetypes, dimension styles", s.Styles, 2), Tuple.Create("Unused registered apps and other leftovers", s.Others, 3), Tuple.Create("Zero-length lines and empty text", s.ZeroLen, 4), Tuple.Create("Exact duplicate objects (same type, layer and place)", s.Duplicates, 5) };
+                var items = new[] { Tuple.Create("Empty layers (no objects)", s.Layers, 0), Tuple.Create("Unused blocks", s.Blocks, 1), Tuple.Create("Unused text styles, linetypes, dimension styles", s.Styles, 2), Tuple.Create("Unused registered apps and other leftovers", s.Others, 3), Tuple.Create("Zero-length lines and empty text", s.ZeroLen, 4), Tuple.Create("Exact duplicate plain lines only (no attached data)", s.Duplicates, 5) };
                 var cbs = new List<CheckBox>(); int y = 32;
                 bool[] on = { s.DoLayers, s.DoBlocks, s.DoStyles, s.DoOthers, s.DoZero, s.DoDup };
                 foreach (var it in items)
@@ -46,7 +46,7 @@ namespace BPlus.LiveMap
                 }
                 var au = new CheckBox { Text = "Audit: check the drawing and fix errors", Left = 16, Top = y, Width = 540, Height = 24, Checked = s.DoAudit, ForeColor = Theme.Text, BackColor = Color.Transparent }; c2.Controls.Add(au); y += 30;
                 var rv = Theme.Lbl("Hidden or frozen layers that hold objects (shown only)", 38, y + 2, 520, true); var rvn = new Label { Text = s.ReviewLayers.ToString("N0", CultureInfo.InvariantCulture), Left = 560, Top = y, Width = 90, Height = 24, TextAlign = ContentAlignment.MiddleRight, ForeColor = Theme.Dim, BackColor = Color.Transparent }; c2.Controls.Add(rv); c2.Controls.Add(rvn); y += 30;
-                var nt = Theme.Lbl("Layers that hold objects are never deleted. Layer 0, Defpoints, the current layer and xref layers are skipped. Duplicates are off until you tick them.", 16, y, 636, true); nt.Height = 34; nt.ForeColor = Color.FromArgb(255, 190, 80); c2.Controls.Add(nt);
+                var nt = Theme.Lbl("Layers that hold objects are never deleted. Layer 0, Defpoints, the current layer and xref layers are skipped. Duplicate cleanup is off by default and never removes blocks, text, points or polylines.", 16, y, 636, true); nt.Height = 34; nt.ForeColor = Color.FromArgb(255, 190, 80); c2.Controls.Add(nt);
                 var c3 = Card(body, 440, 96, "SAFETY");
                 var bk = new CheckBox { Text = "Save a backup first: " + Path.GetFileNameWithoutExtension(drawing) + "-before-cleanup.dwg (same folder)", Left = 16, Top = 30, Width = 636, Height = 24, Checked = s.Backup, ForeColor = Theme.Text, BackColor = Color.Transparent };
                 var sv = new CheckBox { Text = "Save after cleaning and show the file size before and after", Left = 16, Top = 56, Width = 636, Height = 24, Checked = s.SaveAfter, ForeColor = Theme.Text, BackColor = Color.Transparent };
@@ -92,17 +92,19 @@ namespace BPlus.LiveMap
 
         static string DupKey(Entity e, Transaction tr)
         {
-            Func<double, string> r = v => Math.Round(v, 5).ToString("0.#####", CultureInfo.InvariantCulture);
-            Func<Autodesk.AutoCAD.Geometry.Point3d, string> p = q => r(q.X) + "," + r(q.Y) + "," + r(q.Z);
-            string k = null;
-            if (e is Line) { var l = (Line)e; var a = p(l.StartPoint); var b = p(l.EndPoint); k = string.CompareOrdinal(a, b) <= 0 ? a + "|" + b : b + "|" + a; }
-            else if (e is DBPoint) k = p(((DBPoint)e).Position);
-            else if (e is Circle && !(e is Arc)) { var c = (Circle)e; k = p(c.Center) + "|" + r(c.Radius); }
-            else if (e is DBText) { var t = (DBText)e; k = p(t.Position) + "|" + t.TextString + "|" + r(t.Height); }
-            else if (e is MText) { var t = (MText)e; k = p(t.Location) + "|" + t.Contents; }
-            else if (e is BlockReference) { var b = (BlockReference)e; k = b.Name + "|" + p(b.Position) + "|" + r(b.Rotation) + "|" + r(b.ScaleFactors.X) + "," + r(b.ScaleFactors.Y); }
-            else if (e is Polyline) { var pl = (Polyline)e; var sb = new StringBuilder(pl.Closed ? "c" : "o"); for (int i = 0; i < pl.NumberOfVertices; i++) { var v = pl.GetPoint2dAt(i); sb.Append("|" + r(v.X) + "," + r(v.Y) + "," + r(pl.GetBulgeAt(i))); } k = sb.ToString(); }
-            return k == null ? null : e.GetType().Name + "|" + e.Layer + "|" + k;
+            // A geometric match is not enough to delete a survey object. Restrict
+            // automatic deletion to plain, exact LINE entities, not proxies/subclasses.
+            if (e.GetType() != typeof(Line) || !e.ExtensionDictionary.IsNull || e.GetPersistentReactorIds().Count != 0) return null;
+            using (var data = e.XData) if (data != null) return null;
+            if (e.HasFields || e.Hyperlinks.Count != 0) return null;
+            var l = (Line)e;
+            bool Finite(double n) => !double.IsNaN(n) && !double.IsInfinity(n);
+            string Number(double n) => BitConverter.DoubleToInt64Bits(n == 0 ? 0 : n).ToString("X16", CultureInfo.InvariantCulture);
+            var a = l.StartPoint; var b = l.EndPoint; var normal = l.Normal;
+            var dimensions = new[] { a.X, a.Y, a.Z, b.X, b.Y, b.Z, normal.X, normal.Y, normal.Z, l.Thickness, l.LinetypeScale };
+            if (!dimensions.All(Finite)) return null;
+            // Preserve direction, even for lines: custom linetypes can depend on it.
+            return string.Join("|", dimensions.Select(Number)) + "|" + l.LayerId + "|" + l.LinetypeId + "|" + l.LineWeight + "|" + l.Color.ColorValue + "|" + l.Color.ColorMethod + "|" + l.Transparency.Alpha + "|" + l.Transparency.IsByLayer + "|" + l.Transparency.IsByBlock + "|" + l.MaterialId + "|" + l.PlotStyleNameId + "|" + l.Visible;
         }
 
         /// <summary>Walks model space and layouts (not block definitions). Counts, or erases when erase is true. Locked layers are left alone.</summary>
@@ -124,7 +126,7 @@ namespace BPlus.LiveMap
                         else if (e is DBText && string.IsNullOrWhiteSpace(((DBText)e).TextString)) bad = true;
                         else if (e is MText && string.IsNullOrWhiteSpace(((MText)e).Text)) bad = true;
                     }
-                    if (!bad && dup) { var k = DupKey(e, tr); if (k != null && !seen.Add(btr.Name + "|" + k)) { dupN++; if (erase) { e.UpgradeOpen(); e.Erase(); } continue; } }
+                    if (!bad && dup) { var k = DupKey(e, tr); if (k != null && !seen.Add(btr.ObjectId + "|" + k)) { dupN++; if (erase) { e.UpgradeOpen(); e.Erase(); } continue; } }
                     if (bad) { zeroN++; if (erase) { e.UpgradeOpen(); e.Erase(); } }
                 }
             }

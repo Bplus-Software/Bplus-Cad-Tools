@@ -177,7 +177,10 @@ namespace BPlus.LiveMap
                 if (st.FileMode)
                 {
                     a.UnitToMetre = 1; b.UnitToMetre = 1; int n, sk; string txt = File.ReadAllText(st.InFile);
-                    string outTxt = CoordConvert.ConvertText(txt, a, b, st.ECol, st.NCol, out n, out sk);
+                    string outTxt;
+                    try { outTxt = CoordConvert.ConvertText(txt, a, b, st.ECol, st.NCol, out n, out sk); }
+                    catch (FormatException e) { MessageBox.Show(e.Message, Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+                    if (n == 0) { MessageBox.Show(Ar.T("No coordinate rows were converted. No output was written."), Ar.T("B+ CAD Tools")); return; }
                     string outPath = Path.Combine(Path.GetDirectoryName(st.InFile), Path.GetFileNameWithoutExtension(st.InFile) + "-converted" + Path.GetExtension(st.InFile)); int k = 2;
                     while (File.Exists(outPath)) outPath = Path.Combine(Path.GetDirectoryName(st.InFile), Path.GetFileNameWithoutExtension(st.InFile) + "-converted" + (k++) + Path.GetExtension(st.InFile));
                     File.WriteAllText(outPath, outTxt, new System.Text.UTF8Encoding(false));
@@ -222,22 +225,23 @@ namespace BPlus.LiveMap
             }
         }
 
-        /// <summary>Moves every movable model space object from system a to system b, in place (one transaction, one UNDO). Returns the number moved.</summary>
-        public static int MoveAllModel(Document doc, CoordSys a, CoordSys b)
+        // Caller owns the same write transaction as native CRS assignment.
+        public static void MoveAllModel(Database db, Transaction tr, CoordSys a, CoordSys b)
         {
-            var db = doc.Database; double unit = DrawingCs.UnitToMetre(db); a.UnitToMetre = unit; b.UnitToMetre = unit; int done = 0;
-            using (doc.LockDocument())
-            using (var tr = db.TransactionManager.StartTransaction())
+            double unit = DrawingCs.UnitToMetre(db); a.UnitToMetre = unit; b.UnitToMetre = unit;
+            var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForRead);
+            var entities = new List<Entity>();
+            foreach (ObjectId id in ms)
             {
-                var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForRead);
-                foreach (ObjectId id in ms)
-                {
-                    var en = tr.GetObject(id, OpenMode.ForRead) as Entity; if (en == null || !Movable(en)) continue;
-                    en.UpgradeOpen(); if (ConvertEntity(en, a, b, Matrix3d.Identity) > 0) done++;
-                }
-                tr.Commit();
+                var en = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                if (en == null || !Movable(en)) throw new InvalidOperationException(Ar.T("The drawing contains objects that cannot be moved together."));
+                entities.Add(en);
             }
-            return done;
+            foreach (var en in entities)
+            {
+                en.UpgradeOpen();
+                if (ConvertEntity(en, a, b, Matrix3d.Identity) == 0) throw new InvalidOperationException(Ar.T("The drawing contains objects that cannot be moved together."));
+            }
         }
 
         static void Describe(Document doc, ConvState st)
