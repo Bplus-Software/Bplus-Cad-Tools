@@ -53,7 +53,7 @@ namespace BPlus.LiveMap
         {
             Guard("BPSINKS", () =>
             {
-                var doc = Doc; var ed = doc.Editor; var pre = Sel.Peek(ed); var ch = SinksUi.Ask(); if (ch == null) return;
+                var doc = Doc; var ed = doc.Editor; if (!ConfirmMetricQuantities(doc)) return; var pre = Sel.Peek(ed); var ch = SinksUi.Ask(); if (ch == null) return;
                 Grid g = null; double used = ch.Cell; string err = null, note = "";
                 if (ch.Source == 0)
                 {

@@ -76,23 +76,27 @@ namespace BPlus.LiveMap
         /// <summary>Writes the partial menu file: macros, panels (stacked rows of small buttons) and the tab. Returns an error text or null.</summary>
         static string BuildPartial()
         {
+            var stage = Path.Combine(Paths.Dir, "cui-stage-" + Guid.NewGuid().ToString("N"));
+            var candidate = Path.Combine(stage, Path.GetFileName(PartialPath));
             try
             {
-                if (File.Exists(PartialPath)) File.Delete(PartialPath);
+                Directory.CreateDirectory(stage);
                 string icons = Path.Combine(Paths.Dir, "icons"); Directory.CreateDirectory(icons);
-                var cs = new CustomizationSection(PartialPath, Group); var mg = cs.MenuGroup; mg.DisplayName = TabName;
+                var cs = new CustomizationSection(candidate, Group); var mg = cs.MenuGroup; mg.DisplayName = TabName;
                 var grp = new MacroGroup("B+ CAD Tools", mg); if (!mg.MacroGroups.Contains(grp.Name)) mg.MacroGroups.Add(grp);
                 var root = mg.RibbonRoot; var tab = new RibbonTabSource(root) { Name = TabName, Text = TabName, Id = TabId }; root.RibbonTabSources.Add(tab);
-                int pn = 0;
+                int pn = 0, expectedColumns = 0, expectedButtons = 0;
                 foreach (var panel in RibbonLayout.Create(Ar.T))
                 {
                     string title = panel.Title; int rows = RibbonLayout.Rows; var btns = panel.Buttons; pn++;
+                    expectedButtons += btns.Length;
+                    if (!panel.Large) expectedColumns += (btns.Length + rows - 1) / rows;
                     var ps = new RibbonPanelSource(root) { Name = title, Text = title, Id = "BPLUS_PANEL_" + pn }; root.RibbonPanelSources.Add(ps);
                     var top = new RibbonRow(ps); ps.Items.Add(top);
                     if (panel.Large) AddButton(top, 0, RibbonButtonStyle.LargeWithText);
                     for (int c = 0; !panel.Large && c < (btns.Length + rows - 1) / rows; c++)
                     {
-                        var rp = new RibbonRowPanel(top); top.Items.Add(rp);
+                        var rp = new RibbonRowPanel(top) { ResizeStyle = RibbonRowPanelResizeStyle.NeverHideText }; top.Items.Add(rp);
                         for (int rr = 0; rr < rows; rr++)
                         {
                             int i = c * rows + rr; if (i >= btns.Length) break;
@@ -113,10 +117,39 @@ namespace BPlus.LiveMap
                     }
                 }
                 cs.Save();
-                var back = new CustomizationSection(PartialPath); if (!back.MenuGroup.RibbonRoot.RibbonTabSources.Cast<RibbonTabSource>().Any(t => t.Name == TabName)) return "the file did not read back";
+                var saved = new CustomizationSection(candidate).MenuGroup.RibbonRoot;
+                if (!saved.RibbonTabSources.Cast<RibbonTabSource>().Any(t => t.Name == TabName && t.Id == TabId)
+                    || saved.RibbonPanelSources.Count != pn)
+                    return "the staged ribbon tab or its panels did not read back";
+                int columns = 0, buttons = 0;
+                foreach (RibbonPanelSource panel in saved.RibbonPanelSources)
+                {
+                    foreach (RibbonRow row in panel.Items.OfType<RibbonRow>())
+                    {
+                        buttons += row.Items.OfType<RibbonCommandButton>().Count();
+                        foreach (RibbonRowPanel column in row.Items.OfType<RibbonRowPanel>())
+                        {
+                            columns++;
+                            if (column.ResizeStyle != RibbonRowPanelResizeStyle.NeverHideText)
+                                return "the staged ribbon text settings did not read back";
+                            foreach (RibbonRow child in column.Items.OfType<RibbonRow>())
+                                buttons += child.Items.OfType<RibbonCommandButton>().Count();
+                        }
+                    }
+                }
+                if (columns != expectedColumns || buttons != expectedButtons) return "the staged ribbon columns or buttons did not read back";
+                // Do not delete the existing partial before generating and checking its replacement.
+                if (File.Exists(PartialPath))
+                {
+                    var partialBackup = Path.Combine(BackupDir, "BPlusCadTools-before-refresh-" + Guid.NewGuid().ToString("N") + ".cuix");
+                    File.Replace(candidate, PartialPath, partialBackup);
+                    Say("Previous B+ partial saved: " + partialBackup);
+                }
+                else File.Move(candidate, PartialPath);
                 return null;
             }
             catch (System.Exception ex) { return ex.Message; }
+            finally { try { Directory.Delete(stage, true); } catch (System.Exception ex) { Log.Write("CUI staging cleanup: " + ex.Message); } }
         }
 
         /// <summary>Removes our tab from every workspace and unloads our partial file, then restores nothing else (the backup stays in the folder).</summary>

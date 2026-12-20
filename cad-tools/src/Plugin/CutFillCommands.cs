@@ -59,12 +59,23 @@ namespace BPlus.LiveMap
             return new Elev { Z = s.Z, HasBounds = true, MinX = s.MinX, MinY = s.MinY, MaxX = s.MaxX, MaxY = s.MaxY, Note = name + ": " + pts.Count + " point(s), " + tris.Count + " triangle(s). Long thin triangles at the edge of a point cloud can create false slopes." };
         }
 
+        // Existing quantity engines assume metric XYZ. Do not infer geometry units from INSUNITS.
+        static bool ConfirmMetricQuantities(Document doc)
+        {
+            if ((int)doc.Database.Insunits != UnitsMath.Meters)
+            {
+                System.Windows.Forms.MessageBox.Show(Ar.T("This tool needs a drawing verified in meters. The current drawing setting is not meters. No quantity was calculated."), Ar.T("B+ CAD Tools"));
+                return false;
+            }
+            return System.Windows.Forms.MessageBox.Show(Ar.T("Continue only if a known survey distance and the elevations confirm that the drawing geometry is in meters. Unit labels alone are not enough."), Ar.T("B+ CAD Tools"), System.Windows.Forms.MessageBoxButtons.OKCancel, System.Windows.Forms.MessageBoxIcon.Warning, System.Windows.Forms.MessageBoxDefaultButton.Button2) == System.Windows.Forms.DialogResult.OK;
+        }
+
         [CommandMethod("BPCUTFILL", CommandFlags.UsePickSet)]
         public static void CutFillCmd()
         {
             Guard("BPCUTFILL", () =>
             {
-                var doc = Doc; var ed = doc.Editor; var pre = Sel.Peek(ed);
+                var doc = Doc; var ed = doc.Editor; if (!ConfirmMetricQuantities(doc)) return; var pre = Sel.Peek(ed);
                 var inv = CultureInfo.InvariantCulture; var none = new ObjectId[0];
                 ObjectId exSurf = ObjectId.Null, cmpSurf = ObjectId.Null, polyId = ObjectId.Null; ObjectId[] exPts = none, cmpPts = none;
                 var status = new Dictionary<string, string>(); int startEx = 0; var ptTypes = new[] { "POINT", "3DFACE", "POLYLINE" };
@@ -131,10 +142,10 @@ namespace BPlus.LiveMap
                         inside = (x, y) => CutFill.InPolygon(poly, x, y); areaText = "inside the picked polyline (" + pl.Area.ToString("N1", inv) + " m\u00B2)";
                     }
                     else areaText = "where the two overlap";
-                    tr.Commit();
                     if (maxx <= minx || maxy <= miny) { ed.WriteMessage(Ar.T("\n[B+] The two surfaces and the area do not overlap.\n")); return; }
                     ed.WriteMessage(Ar.T("\n[B+] Calculating cut and fill...\n"));
-                    res = CutFill.Compute(ex.Z, pr.Z, minx, miny, maxx, maxy, ch.Cell, inside, ch.Swell);
+                    res = CutFill.Compute(ex.Z, pr.Z, minx, miny, maxx, maxy, ch.Cell, inside, ch.Swell); // sample while the Civil objects are still open
+                    tr.Commit();
                     info = "Compared with " + what + ". Area: " + areaText + ". Grid " + res.Cell.ToString("0.###", inv) + " m, " + res.UsedCells + " cells used.";
                     note = ex.Note + " " + pr.Note;
                     if (res.Cell > ch.Cell + 1e-9) note += " Grid cell was enlarged to " + res.Cell.ToString("0.###", inv) + " m to keep it fast.";

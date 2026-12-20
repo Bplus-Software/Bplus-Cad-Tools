@@ -60,7 +60,9 @@ namespace BPlus.LiveMap
                 var src = new RibbonPanelSource { Title = panel.Title };
                 if (panel.Large) src.Items.Add(Button(panel.Buttons[0], true));
                 else AddStack(src, panel.Buttons);
-                tab.Panels.Add(new RibbonPanel { Source = src });
+                var view = new RibbonPanel { Source = src };
+                view.ResizeStyle |= RibbonResizeStyles.NeverHideText;
+                tab.Panels.Add(view);
             }
             return tab;
         }
@@ -95,7 +97,7 @@ namespace BPlus.LiveMap
         static void AddStack(RibbonPanelSource src, RibbonLayout.Button[] buttons)
         {
             const int rows = RibbonLayout.Rows;
-            var rp = new RibbonRowPanel();
+            var rp = new RibbonRowPanel { SubPanelResizeStyle = RibbonRowPanelResizeStyle.NeverHideText };
             var widths = new double[(buttons.Length + rows - 1) / rows];
             var font = new System.Windows.Media.Typeface(System.Windows.SystemFonts.MessageFontFamily,
                 System.Windows.FontStyles.Normal, System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal);

@@ -115,13 +115,17 @@ namespace BPlus.LiveMap
         {
             using (var tr = db.TransactionManager.StartTransaction())
             {
-                var nod = (DBDictionary)tr.GetObject(db.NamedObjectsDictionaryId, OpenMode.ForWrite);
-                Xrecord xr;
-                if (nod.Contains(DictName)) xr = (Xrecord)tr.GetObject(nod.GetAt(DictName), OpenMode.ForWrite);
-                else { xr = new Xrecord(); nod.SetAt(DictName, xr); tr.AddNewlyCreatedDBObject(xr, true); }
-                xr.Data = new ResultBuffer(new TypedValue((int)DxfCode.Int32, epsg));
+                SaveEpsg(db, epsg, tr);
                 tr.Commit();
             }
+        }
+        public static void SaveEpsg(Database db, int epsg, Transaction tr)
+        {
+            var nod = (DBDictionary)tr.GetObject(db.NamedObjectsDictionaryId, OpenMode.ForWrite);
+            Xrecord xr;
+            if (nod.Contains(DictName)) xr = (Xrecord)tr.GetObject(nod.GetAt(DictName), OpenMode.ForWrite);
+            else { xr = new Xrecord(); nod.SetAt(DictName, xr); tr.AddNewlyCreatedDBObject(xr, true); }
+            xr.Data = new ResultBuffer(new TypedValue((int)DxfCode.Int32, epsg));
         }
     }
 }

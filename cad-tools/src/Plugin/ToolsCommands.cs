@@ -253,21 +253,22 @@ namespace BPlus.LiveMap
                 catch (System.Exception e) { MessageBox.Show(Ar.T("Could not read the file: ") + e.Message, Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
                 var pts = new List<SurveyPoint>(); int lines = 0, no = 1;
                 foreach (var f in feats.Where(x => x.Kind == "Point")) { double x, y; cs.FromLonLat(f.Coords[0][0], f.Coords[0][1], out x, out y); pts.Add(new SurveyPoint { No = (no++).ToString(), E = x, N = y, Z = f.Coords[0][2], HasZ = true, Desc = f.Name }); }
-                if (pts.Count > 0) SurveyCad.Import(doc, pts, SurveyCad.LoadRules(), true, Config.TextH(), true);
                 using (doc.LockDocument())
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
+                    if (pts.Count > 0) SurveyCad.Import(doc.Database, tr, pts, SurveyCad.LoadRules(), true, Config.TextH());
                     var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(doc.Database), OpenMode.ForWrite);
                     var lay = SurveyCad.EnsureLayer(tr, doc.Database, "BP-KML", 4);
                     foreach (var f in feats.Where(x => x.Kind != "Point"))
                     {
                         if (f.Coords.Count < 2) continue;
                         var pl = new Autodesk.AutoCAD.DatabaseServices.Polyline { LayerId = lay, Closed = f.Kind == "Polygon" };
-                        for (int i = 0; i < f.Coords.Count; i++) { double x, y; cs.FromLonLat(f.Coords[i][0], f.Coords[i][1], out x, out y); pl.AddVertexAt(i, new Point2d(x, y), 0, 0, 0); }
+                        for (int i = 0; i < f.Coords.Count; i++) { double x, y; cs.FromLonLat(f.Coords[i][0], f.Coords[i][1], out x, out y); if (!CoordConvert.Finite(x) || !CoordConvert.Finite(y)) throw new InvalidOperationException("KML projection produced an invalid coordinate."); pl.AddVertexAt(i, new Point2d(x, y), 0, 0, 0); }
                         ms.AppendEntity(pl); tr.AddNewlyCreatedDBObject(pl, true); lines++;
                     }
                     tr.Commit();
                 }
+                if (pts.Count > 0) SurveyCad.PointStyle(true);
                 ed.WriteMessage(Ar.T("\n[B+] KML/KMZ: ") + pts.Count + Ar.T(" point(s), ") + lines + Ar.T(" line/polygon(s) imported using ") + cs.Description + Ar.T(". Use ZOOM EXTENTS. Check them against known points.\n"));
             });
         }

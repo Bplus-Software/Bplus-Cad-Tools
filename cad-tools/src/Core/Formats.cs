@@ -52,9 +52,9 @@ namespace BPlus.LiveMap.Core
                     foreach (var tok in coordsEl.Value.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                     {
                         var p = tok.Split(','); double lo, la, al = 0;
-                        if (p.Length < 2 || !double.TryParse(p[0], NumberStyles.Float, Inv, out lo) || !double.TryParse(p[1], NumberStyles.Float, Inv, out la)) continue;
-                        if (p.Length > 2) double.TryParse(p[2], NumberStyles.Float, Inv, out al);
-                        if (Math.Abs(lo) > 180 || Math.Abs(la) > 90) continue;
+                        if (p.Length < 2 || !double.TryParse(p[0], NumberStyles.Float, Inv, out lo) || !double.TryParse(p[1], NumberStyles.Float, Inv, out la) || !CoordConvert.Geographic(lo, la)
+                            || (p.Length > 2 && p[2].Length != 0 && (!double.TryParse(p[2], NumberStyles.Float, Inv, out al) || !CoordConvert.Finite(al))))
+                            throw new InvalidDataException("Invalid coordinate in KML feature " + (res.Count + 1) + ". No features were imported.");
                         f.Coords.Add(new[] { lo, la, al });
                     }
                     if (f.Kind == "Polygon" && f.Coords.Count > 1) { var a = f.Coords[0]; var b = f.Coords[f.Coords.Count - 1]; if (a[0] == b[0] && a[1] == b[1]) f.Coords.RemoveAt(f.Coords.Count - 1); }
@@ -169,8 +169,12 @@ namespace BPlus.LiveMap.Core
                 if (line.Length < 4 + 16 * 3) { r.Problems.Add("Line " + ln + ": coordinate record is too short"); continue; }
                 string F(int i) { int s = 4 + 16 * i; return s >= line.Length ? "" : line.Substring(s, Math.Min(16, line.Length - s)).Trim(); }
                 double n, e, z = 0; bool hz = false;
-                if (!double.TryParse(F(1), NumberStyles.Float, Inv, out n) || !double.TryParse(F(2), NumberStyles.Float, Inv, out e)) { r.Problems.Add("Line " + ln + ": northing or easting is not a number"); continue; }
-                if (F(3).Length > 0 && double.TryParse(F(3), NumberStyles.Float, Inv, out z)) hz = true;
+                if (!double.TryParse(F(1), NumberStyles.Float, Inv, out n) || !double.TryParse(F(2), NumberStyles.Float, Inv, out e) || !CoordConvert.Finite(n) || !CoordConvert.Finite(e)) { r.Problems.Add("Line " + ln + ": northing or easting is not a number"); continue; }
+                if (F(3).Length > 0)
+                {
+                    if (!double.TryParse(F(3), NumberStyles.Float, Inv, out z) || !CoordConvert.Finite(z)) { r.Problems.Add("Line " + ln + ": invalid elevation"); continue; }
+                    hz = true;
+                }
                 r.Points.Add(new SurveyPoint { No = F(0), N = n, E = e, Z = z, HasZ = hz, Desc = F(4) });
             }
             return r;
