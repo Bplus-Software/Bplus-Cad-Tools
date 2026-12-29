@@ -7,45 +7,46 @@ using BPlus.LiveMap.Core;
 
 namespace BPlus.LiveMap
 {
-    /// <summary>One small dialog for the map source: which service the live map draws from and the key it uses.
-    /// Esri's static basemap tiles work with a free ArcGIS Location Platform key and need no payment card.</summary>
+    /// <summary>One small dialog for the map source: which service the live map draws from, and the Google key when Google is chosen.
+    /// Esri's ArcGIS Online basemaps need no key, no account and no card, so that choice asks for nothing.</summary>
     static class MapSourceUi
     {
         public static void Show()
         {
-            using (var f = Theme.Base("B+ CAD Tools - Live Map source and key", 660, 440))
+            using (var f = Theme.Base("B+ CAD Tools - Live Map source and key", 660, 400))
             {
                 int y = 14;
                 f.Controls.Add(Theme.Lbl("Map source", 16, y, 300, true)); y += 26;
-                var esri = AdjustUi.Rad(Ar.T("Esri imagery (free key, no card)"), 24, y, 560, Config.UseEsri); y += 26;
-                var google = AdjustUi.Rad(Ar.T("Google Map Tiles (your billed key)"), 24, y, 560, !Config.UseEsri); y += 32;
+                var esri = AdjustUi.Rad(Ar.T("Esri imagery, no key and no card"), 24, y, 600, Config.UseEsri); y += 26;
+                var google = AdjustUi.Rad(Ar.T("Google Map Tiles, your billed key"), 24, y, 600, !Config.UseEsri); y += 32;
                 f.Controls.Add(esri); f.Controls.Add(google);
 
-                var state = Theme.Lbl("", 16, y, 580, true); state.Height = 34; f.Controls.Add(state); y += 38;
-                f.Controls.Add(Theme.Lbl(Ar.T("Key"), 16, y + 3, 60)); var key = new TextBox { Left = 84, Top = y, Width = 430, BorderStyle = BorderStyle.FixedSingle }; Theme.Style(key); f.Controls.Add(key); y += 32;
-                var test = Theme.Btn(Ar.T("Test"), 524, y - 32, 80); f.Controls.Add(test);
+                var state = Theme.Lbl("", 16, y, 620, true); state.Height = 34; f.Controls.Add(state); y += 38;
 
-                var result = Theme.Lbl("", 16, y, 580, true); result.Height = 40; result.ForeColor = Color.FromArgb(255, 200, 90); f.Controls.Add(result); y += 46;
+                var keyLabel = Theme.Lbl(Ar.T("Key"), 16, y + 3, 60);
+                var key = new TextBox { Left = 84, Top = y, Width = 430, BorderStyle = BorderStyle.FixedSingle }; Theme.Style(key);
+                var test = Theme.Btn(Ar.T("Test"), 524, y, 80);
+                f.Controls.AddRange(new Control[] { keyLabel, key, test }); y += 36;
 
-                var steps = Theme.Lbl("", 16, y, 620, true); steps.Height = 118; f.Controls.Add(steps); y += 122;
+                var result = Theme.Lbl("", 16, y, 620, true); result.Height = 40; result.ForeColor = Color.FromArgb(255, 200, 90); f.Controls.Add(result); y += 46;
 
-                var get = Theme.Btn(Ar.T("Get a free Esri key..."), 16, 358, 190); var save = Theme.Btn(Ar.T("Save"), 444, 358, 90, true); var cancel = Theme.Btn(Ar.T("Cancel"), 542, 358, 90);
-                f.Controls.AddRange(new Control[] { get, save, cancel }); f.CancelButton = cancel;
+                var steps = Theme.Lbl("", 16, y, 620, true); steps.Height = 104; f.Controls.Add(steps);
+
+                var save = Theme.Btn(Ar.T("Save"), 444, 318, 90, true); var cancel = Theme.Btn(Ar.T("Cancel"), 542, 318, 90);
+                f.Controls.AddRange(new Control[] { save, cancel }); f.CancelButton = cancel;
 
                 Action refresh = () =>
                 {
                     bool isEsri = esri.Checked;
-                    bool saved = isEsri ? KeyStore.HasEsriKey : KeyStore.HasKey;
+                    keyLabel.Visible = key.Visible = !isEsri;
                     state.Text = isEsri
-                        ? Ar.T("Esri: free ArcGIS Location Platform key. No payment card is needed for the free tier.")
+                        ? Ar.T("Esri: satellite imagery straight from ArcGIS Online. No key, no account, no card.")
                         : Ar.T("Google: Map Tiles API key on your own billing account.");
-                    key.Text = isEsri ? KeyStore.GetEsri() : KeyStore.Get();
-                    key.Enabled = true;
-                    result.Text = saved ? Ar.T("A key is saved on this PC.") : Ar.T("No key is saved yet.");
-                    result.ForeColor = saved ? Color.FromArgb(140, 220, 170) : Color.FromArgb(255, 200, 90);
+                    if (!isEsri) key.Text = KeyStore.Get();
+                    result.Text = "";
                     steps.Text = isEsri
-                        ? Ar.T("1. Open the free ArcGIS Location Platform page and sign up with your email (no card).\n2. In the portal: New item > Developer credentials > API key credentials. Choose Public application, tick Basemaps > Static basemap tiles, set the expiry to a year, then copy the key.\n3. Paste it above, press Test, then Save.")
-                        : Ar.T("Google key: create it in Google Cloud, enable Map Tiles API, and restrict the key to that API.");
+                        ? Ar.T("1. Nothing to sign up for and no key to paste.\n2. Pick Esri imagery and press Save.\n3. Run the live map (BPGMAP) and the Esri imagery draws in the drawing.")
+                        : Ar.T("1. Create a key in Google Cloud and enable Map Tiles API.\n2. Paste it above, press Test, then Save.\n3. The Google key is checked when the map first draws.");
                 };
                 esri.CheckedChanged += (s, e) => { if (esri.Checked) google.Checked = false; refresh(); };
                 google.CheckedChanged += (s, e) => { if (google.Checked) esri.Checked = false; refresh(); };
@@ -55,17 +56,16 @@ namespace BPlus.LiveMap
                 {
                     if (esri.Checked)
                     {
-                        result.ForeColor = Theme.Dim; result.Text = Ar.T("Testing the Esri key...");
-                        var typed = key.Text;
+                        result.ForeColor = Theme.Dim; result.Text = Ar.T("Testing the Esri map...");
                         Task.Run(async () =>
                         {
                             string err;
-                            try { err = await EsriTiles.TestAsync(typed, CancellationToken.None).ConfigureAwait(false); }
+                            try { err = await EsriTiles.TestAsync(CancellationToken.None).ConfigureAwait(false); }
                             catch (Exception ex) { err = ex.Message; }
                             f.BeginInvoke((Action)(() =>
                             {
                                 result.ForeColor = err == null ? Color.FromArgb(140, 220, 170) : Color.FromArgb(255, 140, 140);
-                                result.Text = err == null ? Ar.T("The Esri key works.") : err;
+                                result.Text = err == null ? Ar.T("Esri imagery works.") : err;
                             }));
                         });
                     }
@@ -75,19 +75,14 @@ namespace BPlus.LiveMap
                         result.Text = Ar.T("The Google key is checked when the map first draws.");
                     }
                 };
-                get.Click += (s, e) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(EsriTiles.SignUp) { UseShellExecute = true }); } catch (Exception ex) { Log.Write("Sign-up link: " + ex.Message); } };
 
                 save.Click += (s, e) =>
                 {
-                    string typed = (key.Text ?? "").Trim();
-                    if (esri.Checked)
-                    {
-                        if (typed.Length == 0 && !KeyStore.HasEsriKey) { MessageBox.Show(f, Ar.T("Paste the Esri key first, or press Get a free Esri key."), Ar.T("B+ CAD Tools")); return; }
-                        if (typed.Length > 0) KeyStore.SetEsri(typed);
-                        Config.MapProvider = "esri";
-                    }
+                    if (esri.Checked) Config.MapProvider = "esri";
                     else
                     {
+                        string typed = (key.Text ?? "").Trim();
+                        if (typed.Length == 0 && !KeyStore.HasKey) { MessageBox.Show(f, Ar.T("Paste the Google key first."), Ar.T("B+ CAD Tools")); return; }
                         if (typed.Length > 0) KeyStore.Set(typed);
                         Config.MapProvider = "google";
                     }
