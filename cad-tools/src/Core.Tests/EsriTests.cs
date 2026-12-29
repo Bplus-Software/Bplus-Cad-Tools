@@ -205,4 +205,31 @@ namespace Core.Tests
             Assert.Contains("instead of an image", await EsriTiles.TestAsync("key1", CancellationToken.None, html));
         }
     }
+
+    public class TilePixelTests
+    {
+        [Fact]
+        public void RowsFlipOnlyWhenAsked()
+        {
+            var src = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+            Assert.Equal(src, TilePixels.Prepare(src, 1, 2, 100, false));
+            Assert.Equal(new byte[] { 5, 6, 7, 8, 1, 2, 3, 4 }, TilePixels.Prepare(src, 1, 2, 100, true));
+        }
+
+        [Fact]
+        public void OpacityScalesAlphaAndKeepsColour()
+        {
+            var src = new byte[] { 10, 20, 30, 255 };
+            Assert.Equal(new byte[] { 10, 20, 30, 127 }, TilePixels.Prepare(src, 1, 1, 50, false));
+            Assert.Equal(src, TilePixels.Prepare(src, 1, 1, 100, false));
+        }
+
+        [Fact]
+        public void ShortOrEmptyInputIsRefused()
+        {
+            Assert.Null(TilePixels.Prepare(new byte[] { 1, 2, 3 }, 1, 1, 100, false));
+            Assert.Null(TilePixels.Prepare(null, 1, 1, 100, false));
+            Assert.Null(TilePixels.Prepare(new byte[4], 0, 1, 100, false));
+        }
+    }
 }

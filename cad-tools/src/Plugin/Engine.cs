@@ -117,11 +117,13 @@ namespace BPlus.LiveMap
         }
 
         // Picture memory is handed to AutoCAD as a raw pointer. It is freed one update later, never in the same call that replaces or erases it.
-        static List<PlacedTile> _grave = new List<PlacedTile>();
+        // Several generations of pixel buffers are kept before any is freed: the graphics system can still be drawing the
+        // previous set, and freeing it underneath produces the repeating stripes that were reported.
+        static readonly List<List<PlacedTile>> _grave = new List<List<PlacedTile>>();
         static void FreeLater(List<PlacedTile> tiles)
         {
-            foreach (var t in _grave) { try { t.Dispose(); } catch { } }
-            _grave = tiles;
+            if (tiles != null && tiles.Count > 0) _grave.Add(tiles);
+            while (_grave.Count > 4) { foreach (var t in _grave[0]) { try { t.Dispose(); } catch { } } _grave.RemoveAt(0); }
         }
 
         static void RemoveTransient()
@@ -217,9 +219,12 @@ namespace BPlus.LiveMap
             foreach (var t in p.Tiles)
             {
                 double w = Mercator.TileLon(t.X, t.Z), e2 = Mercator.TileLon(t.X + 1, t.Z), n = Mercator.TileLat(t.Y, t.Z), s = Mercator.TileLat(t.Y + 1, t.Z);
-                double x0, y0, x1, y1, x2, y2;
-                prov.FromLonLat(w, s, out x0, out y0); prov.FromLonLat(e2, s, out x1, out y1); prov.FromLonLat(w, n, out x2, out y2);
-                p.Place[t] = Tuple.Create(new Point3d(x0, y0, 0), new Vector3d(x1 - x0, y1 - y0, 0), new Vector3d(x2 - x0, y2 - y0, 0));
+                double x0, y0, x1, y1, x2, y2, x3, y3;
+                prov.FromLonLat(w, s, out x0, out y0); prov.FromLonLat(e2, s, out x1, out y1);
+                prov.FromLonLat(w, n, out x2, out y2); prov.FromLonLat(e2, n, out x3, out y3);
+                double minX = Math.Min(Math.Min(x0, x1), Math.Min(x2, x3)), maxX = Math.Max(Math.Max(x0, x1), Math.Max(x2, x3));
+                double minY = Math.Min(Math.Min(y0, y1), Math.Min(y2, y3)), maxY = Math.Max(Math.Max(y0, y1), Math.Max(y2, y3));
+                p.Place[t] = Tuple.Create(new Point3d(minX, minY, 0), new Vector3d(maxX - minX, 0, 0), new Vector3d(0, maxY - minY, 0));
             }
             return p;
         }
@@ -332,6 +337,33 @@ namespace BPlus.LiveMap
                 var dd = AcApp.DocumentManager.MdiActiveDocument; if (dd != null) dd.Editor.UpdateScreen();
             }
             catch (Exception e) { Log.Write("Apply: " + e); Say("Could not draw the map: " + e.Message, true); }
+        }
+
+        /// <summary>Prints the numbers behind the current map: the view, the zoom, the tiles and the first tiles' placement.
+        /// One screenshot of this tells us whether the plan or the drawing is at fault.</summary>
+        public static void DumpPlan(Document doc)
+        {
+            try
+            {
+                string problem; var vi = ReadView(doc, out problem);
+                if (vi == null) { Say(problem ?? "No view.", true); return; }
+                var prov = ProviderFor(doc) ?? EnsureProvider(doc, false);
+                if (prov == null) { Say("No coordinate system.", true); return; }
+                var plan = MakePlan(prov, vi);
+                var sb = new System.Text.StringBuilder();
+                sb.Append("Source " + (Config.UseEsri ? "Esri" : "Google") + ", type " + plan.Kind + ", max zoom " + Client.MaxZoom + " | ");
+                sb.Append("CS " + prov.Description + " from " + prov.Source + " | ");
+                sb.Append("View " + vi.Width.ToString("F1") + " x " + vi.Height.ToString("F1") + " | ");
+                sb.Append("lon " + plan.West.ToString("F5") + ".." + plan.East.ToString("F5") + " lat " + plan.South.ToString("F5") + ".." + plan.North.ToString("F5") + " | ");
+                sb.Append("zoom " + plan.Zoom + ", tiles " + plan.Tiles.Count + " | ");
+                foreach (var t in plan.Tiles.Take(2))
+                {
+                    var pl = plan.Place[t];
+                    sb.Append(t + " origin " + pl.Item1.X.ToString("F1") + "," + pl.Item1.Y.ToString("F1") + " u " + pl.Item2.Length.ToString("F1") + " v " + pl.Item3.Length.ToString("F1") + " | ");
+                }
+                Say(sb.ToString(), true);
+            }
+            catch (Exception e) { Say("Could not dump the plan: " + e.Message, true); }
         }
 
         // ---------- test card (orientation / draw order check) ----------

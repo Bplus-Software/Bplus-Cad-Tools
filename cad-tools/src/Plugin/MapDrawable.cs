@@ -32,20 +32,20 @@ namespace BPlus.LiveMap
                 int w = bmp.Width, h = bmp.Height;
                 var rect = new Rectangle(0, 0, w, h);
                 var data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                IntPtr buf = Marshal.AllocHGlobal(w * h * 4);
+                byte[] pixels = new byte[w * h * 4];
                 try
                 {
-                    byte alpha = (byte)Math.Max(1, Math.Min(255, opacityPercent * 255 / 100));
                     var row = new byte[w * 4];
                     for (int y = 0; y < h; y++)
                     {
                         Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, w * 4);
-                        if (alpha != 255) for (int i = 3; i < row.Length; i += 4) row[i] = (byte)(row[i] * alpha / 255);
-                        int dstRow = flipRows ? (h - 1 - y) : y;
-                        Marshal.Copy(row, 0, IntPtr.Add(buf, dstRow * w * 4), w * 4);
+                        Buffer.BlockCopy(row, 0, pixels, y * w * 4, w * 4);
                     }
                 }
                 finally { bmp.UnlockBits(data); }
+                byte[] prepared = Core.TilePixels.Prepare(pixels, w, h, opacityPercent, flipRows);
+                IntPtr buf = Marshal.AllocHGlobal(prepared.Length);
+                Marshal.Copy(prepared, 0, buf, prepared.Length);
                 return new PlacedTile { Image = new ImageBGRA32((uint)w, (uint)h, buf), Origin = origin, U = u, V = v, _buf = buf };
             }
         }

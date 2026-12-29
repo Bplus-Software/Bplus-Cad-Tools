@@ -14,7 +14,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.57-experimental";
+        public static string Version = "0.4.58-experimental";
         public void Initialize()
         {
             try
@@ -145,6 +145,9 @@ namespace BPlus.LiveMap
 
         [CommandMethod("BPGMAPFLIP")]
         public static void Flip() { Guard("BPGMAPFLIP", () => { Config.FlipRows = !Config.FlipRows; Doc.Editor.WriteMessage(Ar.T("\n[BPlus map] Image rows flipped: ") + (Config.FlipRows ? Ar.T("yes") : "no") + "\n"); Engine.RefreshNow(); }); }
+
+        [CommandMethod("BPGMAPINFO")]
+        public static void Info() { Guard("BPGMAPINFO", () => Engine.DumpPlan(Doc)); }
 
         [CommandMethod("BPGMAPTEST")]
         public static void Test()
