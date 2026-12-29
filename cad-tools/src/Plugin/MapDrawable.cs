@@ -53,9 +53,11 @@ namespace BPlus.LiveMap
     }
 
     /// <summary>Temporary graphic (never stored in the drawing): tiles plus the Google attribution text.</summary>
-    sealed class MapDrawable : Drawable
+    /// <summary>A custom transient must derive from EditorInput.Transient, which is the class AutoCAD provides for this;
+    /// GraphicsInterface.Drawable itself has no usable constructor and constructing it with a null pointer throws.</summary>
+    sealed class MapDrawable : Autodesk.AutoCAD.EditorInput.Transient
     {
-        public MapDrawable() : base(IntPtr.Zero, false) { }
+        public MapDrawable() { }
         public List<PlacedTile> Tiles = new List<PlacedTile>();
         public string Attribution = ""; public Point3d AttrPos; public double AttrHeight = 1; public Vector3d AttrDir = Vector3d.XAxis;
 
@@ -82,6 +84,5 @@ namespace BPlus.LiveMap
         }
 
         protected override void SubViewportDraw(ViewportDraw vd) { }
-        protected override int SubViewportDrawLogicalFlags(ViewportDraw vd) { return 0; }
     }
 }
