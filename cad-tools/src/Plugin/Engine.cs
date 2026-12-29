@@ -77,7 +77,8 @@ namespace BPlus.LiveMap
 
         public static void Init()
         {
-            _ui = SynchronizationContext.Current ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();   // never the default context: it would run Apply on a pool thread
+            _ui = SynchronizationContext.Current ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();
+            _mainThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;   // never the default context: it would run Apply on a pool thread
             AcApp.Idle += OnIdle;
             AcApp.DocumentManager.DocumentActivated += (s, e) => { _renderedSig = ""; _sig = ""; };
         }
@@ -110,8 +111,9 @@ namespace BPlus.LiveMap
             {
                 if (_current != null && _current.Cts != null) _current.Cts.Cancel();
                 RemoveTransient();
+                try { MapImages.Hide(AcApp.DocumentManager.MdiActiveDocument); } catch { }
             }
-            else { _renderedSig = ""; _sig = ""; }
+            else { _renderedSig = ""; _sig = ""; _transientTries = 0; _errShown = false; }
         }
 
         // Picture memory is handed to AutoCAD as a raw pointer. It is freed one update later, never in the same call that replaces or erases it.
@@ -152,6 +154,14 @@ namespace BPlus.LiveMap
             try { var s = (Point2d)AcApp.GetSystemVariable("SCREENSIZE"); vi.ScreenH = (int)Math.Max(200, s.Y); } catch { vi.ScreenH = 900; }
             vi.Signature = string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}|{1:F3},{2:F3}|{3:F3}|{4:F3}|{5}|{6}|{7}|{8}", doc.Name, vi.Corners[0].X, vi.Corners[0].Y, vi.Width, vi.Height, vi.RightDir.Y.ToString("F4"), Config.Kind, Config.OpacityPercent, Config.FlipRows);
             return vi;
+        }
+
+        static bool _errShown; static int _transientTries; static int _mainThreadId; static bool _useImages, _imageNotice;
+        /// <summary>The first tile failure of the session is worth a dialog: a console line alone is easy to miss and the map just stays empty.</summary>
+        static void ShowErrorOnce(string err)
+        {
+            if (_errShown) return; _errShown = true;
+            try { System.Windows.Forms.MessageBox.Show(err + Ar.T("\n\nThe live map is still on. Fix the cause and run BPGMAP again."), Ar.T("B+ CAD Tools - Live Map"), System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning); } catch { }
         }
 
         static void Say(string msg, bool force = false)
@@ -263,10 +273,14 @@ namespace BPlus.LiveMap
         static void Apply(Plan plan, Dictionary<TileId, byte[]> got, Dictionary<TileId, byte[]> overlays, string err)
         {
             if (!On) return;
-            if (err != null && got.Count == 0) { LastError = err; Say(err, true); return; }
+            if (err != null && got.Count == 0) { LastError = err; Say(err, true); ShowErrorOnce(err); return; }
             try
             {
-                if (_drawable == null) _drawable = new MapDrawable();
+                if (_drawable == null)
+                {
+                    Log.Write("Creating the map drawable on thread " + System.Threading.Thread.CurrentThread.ManagedThreadId + " (AutoCAD started on " + _mainThreadId + ").");
+                    _drawable = new MapDrawable();
+                }
                 var old = new List<PlacedTile>(_drawable.Tiles);
                 var fresh = new List<PlacedTile>();
                 foreach (var t in plan.Tiles)
@@ -285,12 +299,34 @@ namespace BPlus.LiveMap
                 _drawable.AttrDir = vi.RightDir;
                 var up = new Vector3d(-vi.RightDir.Y, vi.RightDir.X, 0);
                 _drawable.AttrPos = vi.Corners[0] + vi.RightDir * (vi.Width * 0.01) + up * (vi.Height * 0.012);
-                if (!_transientAdded)
+                if (!_useImages)
                 {
-                    TransientManager.CurrentTransientManager.AddTransient(_drawable, TransientDrawingMode.Main, 128, new IntegerCollection());
-                    _transientAdded = true;
+                    try
+                    {
+                        if (!_transientAdded)
+                        {
+                            TransientManager.CurrentTransientManager.AddTransient(_drawable, TransientDrawingMode.Main, 128, new IntegerCollection());
+                            _transientAdded = true;
+                        }
+                        else TransientManager.CurrentTransientManager.UpdateTransient(_drawable, new IntegerCollection());
+                    }
+                    catch (Exception te)
+                    {
+                        _transientAdded = false;
+                        _useImages = true;   // this drawing window refuses transient graphics: draw real (temporary) images instead
+                        Log.Write("Transient graphics refused, switching to image drawing: " + te.GetType().FullName + ": " + te.Message + Environment.NewLine + te.StackTrace);
+                    }
                 }
-                else TransientManager.CurrentTransientManager.UpdateTransient(_drawable, new IntegerCollection());
+                if (_useImages)
+                {
+                    var idoc = AcApp.DocumentManager.MdiActiveDocument;
+                    bool ok = MapImages.Show(idoc, plan, got, overlays);
+                    if (!ok) { Say(Ar.T("Could not draw the map: the drawing window refused both the map graphics and the temporary images."), true); ShowErrorOnce(Ar.T("Could not draw the map in this window.")); }
+                    else if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn as temporary images on layer BPLUS_LIVEMAP: they do not plot, and they are removed when the map is turned off."), true); }
+                    FreeLater(old);
+                    var idoc2 = AcApp.DocumentManager.MdiActiveDocument; if (idoc2 != null) idoc2.Editor.UpdateScreen();
+                    return;
+                }
                 FreeLater(old);
                 if (err != null) Say("Some tiles failed: " + err);
                 var dd = AcApp.DocumentManager.MdiActiveDocument; if (dd != null) dd.Editor.UpdateScreen();
@@ -322,8 +358,20 @@ namespace BPlus.LiveMap
                 var dr = new MapDrawable();
                 dr.Tiles.Add(PlacedTile.From(ms.ToArray(), origin, vi.RightDir * size, up * size, 100, Config.FlipRows));
                 var tm = TransientManager.CurrentTransientManager;
-                tm.AddTransient(dr, TransientDrawingMode.Main, 128, new IntegerCollection());
-                doc.Editor.UpdateScreen();
+                try
+                {
+                    tm.AddTransient(dr, TransientDrawingMode.Main, 128, new IntegerCollection());
+                    doc.Editor.UpdateScreen();
+                }
+                catch (Exception te)
+                {
+                    Log.Write("Test card transient refused: " + te.GetType().Name + ": " + te.Message);
+                    if (MapImages.ShowOne(doc, ms.ToArray(), origin, vi.RightDir * size, up * size, "testcard"))
+                    {
+                        doc.Editor.UpdateScreen();
+                        Say(Ar.T("The test card is drawn as a temporary image because this window refused transient graphics. That is why the map could not show; the map now uses the same image route."), true);
+                    }
+                }
                 var o = new PromptStringOptions(Ar.T("\nTest card shown. Is the word TOP at the top, and do your drawing lines show over the blue card? Press Enter to remove it")) { AllowSpaces = true };
                 doc.Editor.GetString(o);
                 tm.EraseTransient(dr, new IntegerCollection());

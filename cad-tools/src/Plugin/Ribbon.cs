@@ -93,26 +93,30 @@ namespace BPlus.LiveMap
             var panels = RibbonLayout.Create(Ar.T);
             var widths = new List<double>();
             foreach (var panel in panels) widths.Add(MeasurePanel(panel));
-            var counts = RibbonLayout.PackTabs(widths, AvailableWidth());
+            var counts = RibbonLayout.PackTabs(widths, AvailableWidth(), 2);   // he asked for two tabs at most
             var tabs = new List<RibbonTab>();
             int at = 0;
             for (int i = 0; i < counts.Length; i++)
             {
                 var tab = new RibbonTab { Title = i == 0 ? TabTitle : TabTitle + " " + (i + 1), Id = i == 0 ? TabId : TabId + "_" + (i + 1) };
-                for (int k = 0; k < counts[i]; k++) tab.Panels.Add(MakePanel(panels[at + k]));
+                double total = 0; for (int k = 0; k < counts[i]; k++) total += widths[at + k];
+                bool fits = total <= AvailableWidth();   // a tab that has to hold more than the ribbon can fold its panels, never run off the screen
+                for (int k = 0; k < counts[i]; k++) tab.Panels.Add(MakePanel(panels[at + k], fits));
                 tabs.Add(tab); at += counts[i];
             }
             return tabs;
         }
 
-        static RibbonPanel MakePanel(RibbonLayout.Panel panel)
+        static RibbonPanel MakePanel(RibbonLayout.Panel panel, bool fits)
         {
             var src = new RibbonPanelSource { Title = panel.Title };
             if (panel.Large) src.Items.Add(Button(panel.Buttons[0], true));
             else AddStack(src, panel.Buttons);
             var view = new RibbonPanel { Source = src };
-            // Text hiding and collapsing the entire panel are different host decisions.
-            view.ResizeStyle |= RibbonResizeStyles.NeverHideText | RibbonResizeStyles.NeverCollapsePanel;
+            // Text hiding and collapsing the entire panel are different host decisions. When the tab has to hold more than the
+            // ribbon is wide, the host may fold panels instead of pushing them past the screen edge.
+            view.ResizeStyle |= RibbonResizeStyles.NeverHideText;
+            if (fits) view.ResizeStyle |= RibbonResizeStyles.NeverCollapsePanel;
             return view;
         }
 

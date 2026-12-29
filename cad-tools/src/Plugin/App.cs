@@ -14,12 +14,13 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.54-experimental";
+        public static string Version = "0.4.56-experimental";
         public void Initialize()
         {
             try
             {
                 Log.Write("Startup. Plugin " + Version + ", runtime " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription + ", AutoCAD " + AcApp.Version + ", DLL " + Assembly.GetExecutingAssembly().Location);
+                Config.MigrateMapOnce();
                 Engine.Init();
                 Ribbon.Install();
                 CuiSetup.StartupCheck();
@@ -45,17 +46,43 @@ namespace BPlus.LiveMap
         [CommandMethod("BPGMAP")]
         public static void Toggle() { Guard("BPGMAP", () => { if (Engine.On) Off(); else On(); }); }
 
+        /// <summary>What still stops the map from starting: the terms, or the key of the source that is selected.</summary>
+        static bool Ready(out string blocker)
+        {
+            blocker = null;
+            if (!Config.TermsAccepted) { blocker = Ar.T("the map terms were not accepted."); return false; }
+            if (Config.UseEsri && !KeyStore.HasEsriKey) { blocker = Ar.T("no Esri key is saved. Paste your key in the map settings."); return false; }
+            if (!Config.UseEsri && Config.UseOwnKey && !KeyStore.HasKey) { blocker = Ar.T("no Google key is saved. Paste your key in the map settings."); return false; }
+            return true;
+        }
+
         public static void On()
         {
             Guard("BPGMAP", () =>
             {
                 var doc = Doc; if (doc == null) return;
-                if (!Config.TermsAccepted || (Config.UseOwnKey && !KeyStore.HasKey)) { doc.Editor.WriteMessage(Ar.T("\n[BPlus map] Please read and accept the terms") + (Config.UseOwnKey ? Ar.T(" and enter your Google key") : "") + ".\n"); SettingsDialog.Show(); if (!Config.TermsAccepted || (Config.UseOwnKey && !KeyStore.HasKey)) { System.Windows.Forms.MessageBox.Show(Ar.T("The live map did not start: ") + (!Config.TermsAccepted ? Ar.T("the terms were not accepted. ") : "") + (Config.UseOwnKey && !KeyStore.HasKey ? Ar.T("No Google key is saved. Click Settings > Live Map settings and Google key, paste your key, tick the terms and press Save.") : ""), Ar.T("B+ CAD Tools - Live Map"), System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information); return; } }
+                string blocker;
+                if (!Ready(out blocker))
+                {
+                    doc.Editor.WriteMessage(Ar.T("\n[BPlus map] ") + blocker + "\n");
+                    MapSourceUi.Show();
+                    if (!Ready(out blocker))
+                    {
+                        System.Windows.Forms.MessageBox.Show(Ar.T("The live map did not start: ") + blocker, Ar.T("B+ CAD Tools - Live Map"), System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
+                        return;
+                    }
+                }
                 var p = Engine.EnsureProvider(doc, true);
-                if (p == null) { doc.Editor.WriteMessage(Ar.T("\n[BPlus map] No coordinate system chosen. Live map not started.\n")); return; }
-                doc.Editor.WriteMessage(Ar.T("\n[BPlus map] Live map on. Coordinate system: ") + p.Description + Ar.T(" (from ") + p.Source + Ar.T(").\nGoogle imagery is for viewing only. Do not trace or digitize from it.\n"));
+                if (p == null)
+                {
+                    var answer = System.Windows.Forms.MessageBox.Show(Ar.T("This drawing has no coordinate system, so the map cannot tell where it is on the earth.\n\nChoose the coordinate system now?"), Ar.T("B+ CAD Tools - Live Map"), System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question);
+                    if (answer == System.Windows.Forms.DialogResult.Yes) doc.SendStringToExecute("BPGMAPCS ", true, false, false);
+                    return;
+                }
+                string source = Ar.T("Esri imagery");
+                doc.Editor.WriteMessage(Ar.T("\n[BPlus map] Live map on. Coordinate system: ") + p.Description + Ar.T(" (from ") + p.Source + Ar.T(").\n") + source + Ar.T(" is for viewing only. Do not trace or digitize from it.\n"));
                 Engine.SetOn(true);
-                System.Windows.Forms.MessageBox.Show(Ar.T("Live map is on.\n\nIt shows Google imagery behind the whole drawing view, in the drawing's coordinate system (") + p.Description + Ar.T("). Use PLAN > World first, then pan and zoom. Click Live map again to turn it off.\n\nIf you see nothing: run BPGMAPTEST, or BPCHECK and send the result."), Ar.T("B+ CAD Tools - Live Map"), System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
+                System.Windows.Forms.MessageBox.Show(Ar.T("Live map is on.\n\n") + source + Ar.T(" is drawn behind the whole drawing view, in the drawing's coordinate system (") + p.Description + Ar.T("). Use PLAN > World first, then pan and zoom. Run BPGMAP again to turn it off.\n\nIf you see nothing: run BPGMAPTEST, or BPCHECK and send the result."), Ar.T("B+ CAD Tools - Live Map"), System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
             });
         }
         public static void Off() { Guard("BPGMAP", () => { Engine.SetOn(false); Doc?.Editor.WriteMessage(Ar.T("\n[BPlus map] Live map off.\n")); }); }

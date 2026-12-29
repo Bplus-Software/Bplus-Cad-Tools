@@ -18,7 +18,7 @@ namespace BPlus.LiveMap
     {
         readonly Database _db; readonly ObjectId _id; readonly bool _swap;
         public GeoDataProvider(Database db, ObjectId id, string cs, bool swap)
-        { _db = db; _id = id; _swap = swap; Source = "drawing geographic data"; Description = string.IsNullOrEmpty(cs) ? "geographic location in this drawing" : cs; }
+        { _db = db; _id = id; _swap = swap; Source = "drawing geographic data"; Description = DrawingCs.ShortCs(cs); }
 
         public override void ToLonLat(double x, double y, out double lon, out double lat)
         {
@@ -42,6 +42,23 @@ namespace BPlus.LiveMap
 
     static class DrawingCs
     {
+        /// <summary>The drawing's geographic data carries the whole XML definition of the system; a message needs a short name
+        /// ("UTM84-37N"), not a screenful of XML.</summary>
+        public static string ShortCs(string cs)
+        {
+            if (string.IsNullOrWhiteSpace(cs)) return "this drawing's coordinate system";
+            string s = cs.Trim();
+            if (s.StartsWith("<", StringComparison.Ordinal))
+            {
+                var name = System.Text.RegularExpressions.Regex.Match(s, "<Name>([^<]+)</Name>");
+                if (name.Success && name.Groups[1].Value.Trim().Length > 0) return name.Groups[1].Value.Trim();
+                var id = System.Text.RegularExpressions.Regex.Match(s, "<(?:Projected|Geographic)CoordinateSystemId>([^<]+)</(?:Projected|Geographic)CoordinateSystemId>");
+                if (id.Success && id.Groups[1].Value.Trim().Length > 0) return id.Groups[1].Value.Trim();
+                return "the coordinate system stored in this drawing";
+            }
+            return s.Length > 60 ? s.Substring(0, 60) + "..." : s;
+        }
+
         const string DictName = "BPLUS_LIVEMAP";
 
         public static double UnitToMetre(Database db)

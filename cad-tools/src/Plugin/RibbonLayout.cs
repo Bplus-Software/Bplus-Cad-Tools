@@ -45,7 +45,22 @@ namespace BPlus.LiveMap
         /// <summary>How many panels go on each tab so that no tab is wider than the ribbon, using as few tabs as possible
         /// and splitting the panels evenly between them. A panel wider than the whole ribbon still gets a tab of its own:
         /// nothing is dropped and no label is hidden.</summary>
-        public static int[] PackTabs(IList<double> panelWidths, double available)
+        public static int[] PackTabs(IList<double> panelWidths, double available) { return PackTabs(panelWidths, available, 0); }
+
+        /// <summary>The same packing, but never more than maxTabs tabs: past that the panels are split as evenly as their number
+        /// allows, and the host is left to fold a panel that no longer fits instead of hiding the tab behind the screen edge.</summary>
+        public static int[] PackTabs(IList<double> panelWidths, double available, int maxTabs)
+        {
+            var counts = PackTabsFitting(panelWidths, available);
+            if (maxTabs <= 0 || counts.Length <= maxTabs) return counts;
+            int n = panelWidths == null ? 0 : panelWidths.Count;
+            var even = new int[Math.Min(maxTabs, n)];
+            int each = n / even.Length, extra = n % even.Length;
+            for (int i = 0; i < even.Length; i++) even[i] = each + (i < extra ? 1 : 0);
+            return even;
+        }
+
+        static int[] PackTabsFitting(IList<double> panelWidths, double available)
         {
             if (panelWidths == null || panelWidths.Count == 0) return new int[0];
             int n = panelWidths.Count;

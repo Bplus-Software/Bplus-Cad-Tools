@@ -94,61 +94,9 @@ namespace BPlus.LiveMap
         public static void Style(Control c) { c.BackColor = Field; c.ForeColor = Text; }
     }
 
+    /// <summary>The old Google-key and shared-server map settings are gone: one window handles the map, and it is Esri only.</summary>
     static class SettingsDialog
     {
-        public static void Show()
-        {
-            using (var f = Theme.Base("BPlus Live Map - settings", 460, 560))
-            {
-                int y = 14;
-                var shared = new RadioButton { Left = 16, Top = y, Width = 428, Text = Config.SharedAvailable ? "Use the BPlus map server (no key needed, shared monthly limit)" : "BPlus map server: not available yet (use your own key)", Enabled = Config.SharedAvailable, Checked = !Config.UseOwnKey, ForeColor = Theme.Text, BackColor = Color.Transparent }; f.Controls.Add(shared); y += 24;
-                var own = new RadioButton { Left = 16, Top = y, Width = 428, Text = "Use my own Google Maps Platform key (my own Google account and cost)", Checked = Config.UseOwnKey, ForeColor = Theme.Text, BackColor = Color.Transparent }; f.Controls.Add(own); y += 30;
-                f.Controls.Add(Theme.Lbl("Your Google key (only for 'my own key')", 16, y)); y += 22;
-                var key = new TextBox { Left = 16, Top = y, Width = 428, BorderStyle = BorderStyle.FixedSingle, UseSystemPasswordChar = true };
-                Theme.Style(key); if (KeyStore.HasKey) key.Text = "";
-                f.Controls.Add(key); y += 26;
-                f.Controls.Add(Theme.Lbl(KeyStore.HasKey ? "A key is saved on this PC. Leave empty to keep it." : "No key saved yet. Paste it here. It stays on this PC only.", 16, y, 428, true)); y += 30;
-                f.Controls.Add(Theme.Lbl("Map type", 16, y, 100));
-                var kind = new ComboBox { Left = 130, Top = y - 3, Width = 200, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
-                Theme.Style(kind); kind.Items.AddRange(new object[] { "Satellite", "Roadmap", "Hybrid (satellite + labels)" });
-                kind.SelectedIndex = (int)Config.Kind == (int)MapKind.Satellite ? 0 : Config.Kind == MapKind.Roadmap ? 1 : 2;
-                f.Controls.Add(kind); y += 34;
-                f.Controls.Add(Theme.Lbl("Opacity %", 16, y, 100));
-                var op = new NumericUpDown { Left = 130, Top = y - 3, Width = 80, Minimum = 10, Maximum = 100, Value = Config.OpacityPercent, BorderStyle = BorderStyle.FixedSingle };
-                Theme.Style(op); f.Controls.Add(op); y += 34;
-                f.Controls.Add(Theme.Lbl("Warn me at (requests)", 16, y, 120));
-                var warn = new NumericUpDown { Left = 130, Top = y - 3, Width = 100, Minimum = 100, Maximum = 10000000, Increment = 5000, Value = Math.Min(10000000, Math.Max(100, Config.WarnAt)), BorderStyle = BorderStyle.FixedSingle };
-                Theme.Style(warn); f.Controls.Add(warn); y += 34;
-                f.Controls.Add(Theme.Lbl("Map requests from this PC this month: " + Engine.Usage.ThisMonth, 16, y, 428, true)); y += 30;
-                var flip = new CheckBox { Left = 16, Top = y, Width = 428, Text = "Flip image rows (turn on/off if the map looks upside down)", Checked = Config.FlipRows, ForeColor = Theme.Text, BackColor = Color.Transparent }; f.Controls.Add(flip); y += 32;
-                var terms = new CheckBox { Left = 16, Top = y, Width = 428, Height = 62, Text = "I agree: the map includes Google Maps content, and my use is subject to the Google Maps/Google Earth Additional Terms (maps.google.com/help/terms_maps) and the Google Privacy Policy (policies.google.com/privacy). I will not trace or digitize from the imagery.", ForeColor = Theme.Text, BackColor = Color.Transparent, Checked = Config.TermsAccepted }; f.Controls.Add(terms); y += 68;
-                var status = Theme.Lbl("", 16, y, 428, true); status.Height = 36; f.Controls.Add(status);
-                var test = Theme.Btn("Test connection", 16, 516, 120);
-                var ok = Theme.Btn("Save", 264, 516, 85, true); var cancel = Theme.Btn("Cancel", 359, 516, 85);
-                test.Click += async (s, e) =>
-                {
-                    Config.UseOwnKey = own.Checked; if (key.Text.Trim().Length > 0) KeyStore.Set(key.Text.Trim());
-                    status.ForeColor = Theme.Dim; status.Text = "Testing...";
-                    try
-                    {
-                        var r = await Engine.Client.GetTileAsync(MapKind.Satellite, new TileId(10, 644, 439), System.Threading.CancellationToken.None);
-                        status.ForeColor = r.Data != null ? Color.FromArgb(120, 210, 140) : Color.FromArgb(240, 140, 120);
-                        status.Text = r.Data != null ? "Connected. The key works." : (r.Error ?? "Could not get a tile.");
-                    }
-                    catch (Exception ex) { status.ForeColor = Color.FromArgb(240, 140, 120); status.Text = ex.Message; }
-                };
-                ok.Click += (s, e) =>
-                {
-                    Config.UseOwnKey = own.Checked;
-                    if (key.Text.Trim().Length > 0) KeyStore.Set(key.Text.Trim());
-                    Config.Kind = kind.SelectedIndex == 0 ? MapKind.Satellite : kind.SelectedIndex == 1 ? MapKind.Roadmap : MapKind.Hybrid;
-                    Config.OpacityPercent = (int)op.Value; Config.WarnAt = (int)warn.Value; Config.FlipRows = flip.Checked; Config.TermsAccepted = terms.Checked;
-                    Engine.RefreshNow(); f.DialogResult = DialogResult.OK;
-                };
-                cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
-                f.Controls.AddRange(new Control[] { test, ok, cancel }); f.CancelButton = cancel;
-                f.ShowDialog();
-            }
-        }
+        public static void Show() { MapSourceUi.Show(); }
     }
 }

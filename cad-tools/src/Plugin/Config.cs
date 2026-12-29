@@ -16,6 +16,23 @@ namespace BPlus.LiveMap
         public static int WarnAt { get { return F.GetInt("warnAt", 50000); } set { F.Set("warnAt", value); F.Save(); } }
         /// <summary>Image rows are handed to AutoCAD bottom row first unless this is turned off (BPGMAPFLIP).</summary>
         public static bool FlipRows { get { return F.GetInt("flipRows", 1) == 1; } set { F.Set("flipRows", value ? 1 : 0); F.Save(); } }
+        /// <summary>One-time clean-up he asked for: the old map settings (the Google key, the shared-server mode) are dropped,
+        /// and the live map is left on Esri only.</summary>
+        public static void MigrateMapOnce()
+        {
+            try
+            {
+                if (F.GetInt("map-reset-esri", 0) == 1) return;
+                F.Set("map-reset-esri", 1);
+                F.Set("provider", "esri");
+                F.Set("mode", "own");
+                F.Save();
+                try { KeyStore.Set(""); } catch { }
+                Log.Write("Old map settings cleared once: source is Esri only, the saved Google key was removed.");
+            }
+            catch (Exception e) { Log.Write("Map settings clean-up failed: " + e.Message); }
+        }
+
         public static bool TermsAccepted { get { return F.GetInt("terms", 0) == 1; } set { F.Set("terms", value ? 1 : 0); F.Save(); } }
         // "shared" = BPlus map server (default). "own" = the user's own Google key.
         public static bool SharedAvailable { get { return !Defaults.ServerUrl.Contains("@@"); } }
