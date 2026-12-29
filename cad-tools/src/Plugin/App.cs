@@ -14,7 +14,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.52-experimental";
+        public static string Version = "0.4.54-experimental";
         public void Initialize()
         {
             try

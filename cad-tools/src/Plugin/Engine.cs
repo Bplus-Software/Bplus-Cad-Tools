@@ -32,17 +32,18 @@ namespace BPlus.LiveMap
         public static readonly TileCache Cache = new TileCache(400);
         public static readonly UsageCounter Usage = new UsageCounter(Paths.Usage);
         static GoogleTiles _google; static Core.EsriTiles _esri;
-        /// <summary>The imagery source for this session: Google (billed key) or Esri (public ArcGIS Online tiles, no key).</summary>
+        /// <summary>The imagery source for this session: Google (billed key) or Esri (ArcGIS Location Platform key).</summary>
         public static Core.ITileSource Client
         {
             get
             {
-                if (Config.UseEsri) return _esri ?? (_esri = new Core.EsriTiles(Cache, Usage));
+                if (Config.UseEsri) return _esri ?? (_esri = new Core.EsriTiles(EsriCredential, Cache, Usage));
                 return _google ?? (_google = new GoogleTiles(Credential, () => Config.UseOwnKey ? "" : Config.ServerUrl, Cache, Usage));
             }
         }
         /// <summary>Drops the cached clients so a source change takes effect without restarting AutoCAD.</summary>
         public static void ResetSource() { try { _google = null; _esri = null; Cache.Clear(); } catch { } }
+        static System.Threading.Tasks.Task<string> EsriCredential(System.Threading.CancellationToken ct) { return System.Threading.Tasks.Task.FromResult(KeyStore.GetEsri()); }
         static readonly System.Net.Http.HttpClient Reg = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         static readonly SemaphoreSlim RegLock = new SemaphoreSlim(1, 1);
 
@@ -227,6 +228,7 @@ namespace BPlus.LiveMap
         {
             Plan plan;
             try { plan = MakePlan(prov, vi); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
+            if (Config.UseEsri && string.IsNullOrEmpty(KeyStore.GetEsri())) { Say(Ar.T("No Esri key is saved yet. Run BPGMAPSET and paste your Esri key."), true); try { System.Windows.Forms.MessageBox.Show(Ar.T("No Esri key is saved, so the live map was turned off. Open Settings > Live map source and key and paste your Esri key."), Ar.T("B+ CAD Tools - Live Map")); } catch { } On = false; Config.Enabled = false; RemoveTransient(); return; }
             if (!Config.UseEsri && Config.UseOwnKey && string.IsNullOrEmpty(KeyStore.Get())) { Say(Ar.T("No Google API key is saved yet. Run BPGMAPSET and paste your key."), true); try { System.Windows.Forms.MessageBox.Show(Ar.T("No Google key is saved, so the live map was turned off. Open Settings > Live Map settings and Google key and paste your key."), Ar.T("B+ CAD Tools - Live Map")); } catch { } On = false; Config.Enabled = false; RemoveTransient(); return; }
             if (_current != null && _current.Cts != null) _current.Cts.Cancel();
             plan.Cts = new CancellationTokenSource(); _current = plan; _busy = true;

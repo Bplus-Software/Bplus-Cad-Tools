@@ -10,8 +10,9 @@ using Xunit;
 
 namespace Core.Tests
 {
-    /// <summary>Esri's ArcGIS Online basemaps: the tile addresses (no key at all), the labels overlay, the cache salt that keeps
-    /// one map kind's tile out of another's slot, error translation, and the connection test the dialog calls.</summary>
+    /// <summary>Esri through an ArcGIS Location Platform key: World Imagery on the basemaps host for satellite, the static basemap
+    /// tiles service for streets and for the hybrid labels overlay, the key on every request, the cache salt that keeps one map
+    /// kind's tile out of another's slot, error translation, and the key test the dialog calls.</summary>
     public class EsriTests
     {
         sealed class Fake : HttpMessageHandler
@@ -22,7 +23,7 @@ namespace Core.Tests
             { lock (Urls) Urls.Add(r.RequestUri.ToString()); return Task.FromResult(Respond(r)); }
         }
 
-        static HttpResponseMessage Png(string cacheControl = "max-age=3600")
+        static HttpResponseMessage Image(string cacheControl = "max-age=3600")
         {
             var m = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[] { 1, 2, 3, 4 }) };
             m.Content.Headers.TryAddWithoutValidation("Content-Type", "image/jpeg");
@@ -37,72 +38,95 @@ namespace Core.Tests
         }
         static string TempUsage() { return Path.Combine(Path.GetTempPath(), "esri-usage-" + Guid.NewGuid().ToString("N") + ".txt"); }
 
-        static EsriTiles Make(Fake fake, TileCache cache = null)
+        static EsriTiles Make(Fake fake, string key = "key1", TileCache cache = null)
         {
-            return new EsriTiles(cache ?? new TileCache(), new UsageCounter(TempUsage()), fake);
+            return new EsriTiles(ct => Task.FromResult(key), cache ?? new TileCache(), new UsageCounter(TempUsage()), fake);
         }
 
         [Fact]
-        public void StylePaths_MatchTheArcGisOnlineServices()
+        public void SatelliteComesFromWorldImageryAndStreetsFromTheTilesService()
         {
-            Assert.Equal("World_Imagery/MapServer/tile", EsriTiles.Style(MapKind.Satellite));
-            Assert.Equal("World_Imagery/MapServer/tile", EsriTiles.Style(MapKind.Hybrid));
-            Assert.Equal("World_Street_Map/MapServer/tile", EsriTiles.Style(MapKind.Roadmap));
-            Assert.Equal("Reference/World_Boundaries_and_Places/MapServer/tile", EsriTiles.OverlayStyle(MapKind.Hybrid));
+            Assert.True(EsriTiles.IsImagery(MapKind.Satellite));
+            Assert.True(EsriTiles.IsImagery(MapKind.Hybrid));
+            Assert.False(EsriTiles.IsImagery(MapKind.Roadmap));
+            Assert.Equal("arcgis/imagery/labels", EsriTiles.OverlayStyle(MapKind.Hybrid));
             Assert.Null(EsriTiles.OverlayStyle(MapKind.Satellite));
             Assert.Null(EsriTiles.OverlayStyle(MapKind.Roadmap));
         }
 
         [Fact]
-        public void TileUrl_IsLevelRowColumnWithNoToken()
+        public void TileUrls_CarryTheKeyAndTheRightHost()
         {
-            string u = EsriTiles.TileUrl("World_Imagery/MapServer/tile", 12, 2579, 1757);
-            Assert.Equal("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1757/2579", u);
-            Assert.DoesNotContain("token", u);
-            Assert.DoesNotContain("?", u);
+            Assert.Equal("https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/12/1757/2579?token=abc",
+                EsriTiles.TileUrl(MapKind.Satellite, 12, 2579, 1757, "abc"));
+            Assert.Equal("https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/12/1757/2579?token=abc",
+                EsriTiles.TileUrl(MapKind.Hybrid, 12, 2579, 1757, "abc"));
+            Assert.Equal("https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/streets/static/tile/12/1757/2579?token=abc",
+                EsriTiles.TileUrl(MapKind.Roadmap, 12, 2579, 1757, "abc"));
+            Assert.Equal("https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/labels/static/tile/12/1757/2579?token=abc",
+                EsriTiles.OverlayUrl(12, 2579, 1757, "abc"));
+        }
+
+        [Fact]
+        public void TileUrl_EscapesTheKey()
+        {
+            Assert.EndsWith("?token=a%20b%26c%3Dd", EsriTiles.TileUrl(MapKind.Satellite, 3, 1, 2, "a b&c=d"));
         }
 
         [Fact]
         public void Explain_TurnsEsriErrorsIntoAdvice()
         {
-            Assert.Contains("zoom", EsriTiles.Explain(404, "{\"error\":{\"code\":404,\"message\":\"Path not found.\"}}"));
-            Assert.Contains("498", EsriTiles.Explain(401, "{\"error\":{\"code\":498,\"message\":\"Invalid Token\"}}"));
+            string refused = EsriTiles.Explain(498, "{\"error\":{\"code\":498,\"message\":\"Invalid Token\",\"details\":[]}}");
+            Assert.Contains("498", refused);
+            Assert.Contains("Static basemap tiles", refused);
+            Assert.Contains("404", EsriTiles.Explain(404, "{\"error\":{\"code\":404,\"message\":\"The requested URL was not found.\"}}"));
             Assert.Contains("too many", EsriTiles.Explain(429, ""));
             Assert.Contains("HTTP 500", EsriTiles.Explain(500, "{\"error\":{\"message\":\"boom\"}}"));
         }
 
         [Fact]
-        public async Task Satellite_FetchesImageryWithNoKeyAtAll()
+        public async Task NoKey_Returns401AndAsksForOneWithoutCallingEsri()
         {
-            var fake = new Fake { Respond = r => Png() };
+            var fake = new Fake { Respond = r => Image() };
+            var t = Make(fake, "");
+            var r = await t.GetTileAsync(MapKind.Satellite, new TileId(12, 2579, 1757), CancellationToken.None);
+            Assert.Equal(401, r.StatusCode);
+            Assert.Contains("No Esri key", r.Error);
+            Assert.Empty(fake.Urls);
+        }
+
+        [Fact]
+        public async Task Satellite_FetchesWorldImageryOnly()
+        {
+            var fake = new Fake { Respond = r => Image() };
             var t = Make(fake);
             var r = await t.GetTileAsync(MapKind.Satellite, new TileId(12, 2579, 1757), CancellationToken.None);
             Assert.NotNull(r.Data);
             Assert.Null(r.Overlay);
             Assert.Single(fake.Urls);
-            Assert.Equal("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1757/2579", fake.Urls[0]);
+            Assert.Contains("/World_Imagery/MapServer/tile/12/1757/2579?token=key1", fake.Urls[0]);
         }
 
         [Fact]
-        public async Task Roadmap_FetchesTheStreetMap()
+        public async Task Roadmap_FetchesTheStreetsStyle()
         {
-            var fake = new Fake { Respond = r => Png() };
+            var fake = new Fake { Respond = r => Image() };
             var t = Make(fake);
             await t.GetTileAsync(MapKind.Roadmap, new TileId(12, 2579, 1757), CancellationToken.None);
-            Assert.Contains("/World_Street_Map/MapServer/tile/12/1757/2579", fake.Urls[0]);
+            Assert.Contains("/arcgis/streets/static/tile/12/1757/2579?token=key1", fake.Urls[0]);
         }
 
         [Fact]
         public async Task Hybrid_DrawsLabelsOverImagery()
         {
-            var fake = new Fake { Respond = r => Png() };
+            var fake = new Fake { Respond = r => Image() };
             var t = Make(fake);
             var r = await t.GetTileAsync(MapKind.Hybrid, new TileId(12, 2579, 1757), CancellationToken.None);
             Assert.NotNull(r.Data);
             Assert.NotNull(r.Overlay);
             Assert.Equal(2, fake.Urls.Count);
             Assert.Contains("/World_Imagery/", fake.Urls[0]);
-            Assert.Contains("/Reference/World_Boundaries_and_Places/MapServer/tile/12/1757/2579", fake.Urls[1]);
+            Assert.Contains("/arcgis/imagery/labels/static/tile/12/1757/2579", fake.Urls[1]);
         }
 
         [Fact]
@@ -110,7 +134,7 @@ namespace Core.Tests
         {
             var fake = new Fake
             {
-                Respond = r => r.RequestUri.ToString().Contains("World_Boundaries") ? Text(404, "{\"error\":{\"code\":404,\"message\":\"Path not found.\"}}") : Png()
+                Respond = r => r.RequestUri.ToString().Contains("/labels/") ? Text(404, "{\"error\":{\"code\":404,\"message\":\"not found\"}}") : Image()
             };
             var t = Make(fake);
             var r = await t.GetTileAsync(MapKind.Hybrid, new TileId(12, 2579, 1757), CancellationToken.None);
@@ -122,9 +146,8 @@ namespace Core.Tests
         [Fact]
         public async Task OneMapKindsTileIsNeverServedAsAnothers()
         {
-            var fake = new Fake { Respond = r => Png() };
-            var cache = new TileCache();
-            var t = Make(fake, cache);
+            var fake = new Fake { Respond = r => Image() };
+            var t = Make(fake, "key1", new TileCache());
             var id = new TileId(12, 2579, 1757);
             await t.GetTileAsync(MapKind.Satellite, id, CancellationToken.None);
             int afterSatellite = fake.Urls.Count;
@@ -137,8 +160,8 @@ namespace Core.Tests
         [Fact]
         public async Task CachedTilesAndLabelsAreReusedWithinTheirCacheControl()
         {
-            var fake = new Fake { Respond = r => Png() };
-            var t = Make(fake, new TileCache(400, () => new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc)));
+            var fake = new Fake { Respond = r => Image() };
+            var t = Make(fake, "key1", new TileCache(400, () => new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc)));
             var id = new TileId(12, 2579, 1757);
             await t.GetTileAsync(MapKind.Hybrid, id, CancellationToken.None);
             Assert.Equal(2, fake.Urls.Count);
@@ -151,7 +174,7 @@ namespace Core.Tests
         [Fact]
         public async Task Viewport_SetsTheZoomCeilingAndTheEsriCredit()
         {
-            var t = Make(new Fake { Respond = r => Png() });
+            var t = Make(new Fake { Respond = r => Image() });
             await t.UpdateViewportAsync(MapKind.Roadmap, 18, 24.0, 46.0, 25.0, 47.0, CancellationToken.None);
             Assert.Equal(19, t.MaxZoom);
             Assert.Contains("Esri", t.Copyright);
@@ -159,22 +182,27 @@ namespace Core.Tests
         }
 
         [Fact]
-        public async Task Test_FetchesOneRealRiyadhTile()
+        public async Task Test_EmptyKeySaysPasteItFirst()
         {
-            var fake = new Fake { Respond = r => Png() };
-            string err = await EsriTiles.TestAsync(CancellationToken.None, fake);
-            Assert.Null(err);
-            Assert.Equal("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1757/2579", fake.Urls[0]);
+            Assert.Contains("Paste the key", await EsriTiles.TestAsync("  ", CancellationToken.None));
         }
 
         [Fact]
-        public async Task Test_ExplainsAFailure()
+        public async Task Test_AsksForOneRiyadhImageryTile()
         {
-            var missing = new Fake { Respond = r => Text(404, "{\"error\":{\"code\":404,\"message\":\"Path not found.\"}}") };
-            Assert.Contains("zoom", await EsriTiles.TestAsync(CancellationToken.None, missing));
+            var fake = new Fake { Respond = r => Image() };
+            Assert.Null(await EsriTiles.TestAsync("key1", CancellationToken.None, fake));
+            Assert.Equal("https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/12/1757/2579?token=key1", fake.Urls[0]);
+        }
+
+        [Fact]
+        public async Task Test_ExplainsARefusedKeyAndAWrongProduct()
+        {
+            var refused = new Fake { Respond = r => Text(498, "{\"error\":{\"code\":498,\"message\":\"Invalid Token\"}}") };
+            Assert.Contains("498", await EsriTiles.TestAsync("bad", CancellationToken.None, refused));
 
             var html = new Fake { Respond = r => { var m = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html/>") }; m.Content.Headers.TryAddWithoutValidation("Content-Type", "text/html"); return m; } };
-            Assert.Contains("instead of an image", await EsriTiles.TestAsync(CancellationToken.None, html));
+            Assert.Contains("instead of an image", await EsriTiles.TestAsync("key1", CancellationToken.None, html));
         }
     }
 }

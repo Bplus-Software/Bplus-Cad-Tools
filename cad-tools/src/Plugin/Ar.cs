@@ -126,6 +126,13 @@ namespace BPlus.LiveMap
             ["Esri imagery works."] = "صور Esri شغالة.",
             ["1. Create a key in Google Cloud and enable Map Tiles API.\n2. Paste it above, press Test, then Save.\n3. The Google key is checked when the map first draws."] = "١. اعمل مفتاح في Google Cloud وفعّل Map Tiles API.\n٢. الصقه فوق واضغط اختبار ثم حفظ.\n٣. مفتاح جوجل بيتأكد منه أول ما الخريطة تترسم.",
             ["Paste the Google key first."] = "الصق مفتاح جوجل الأول.",
+            ["Esri imagery, free key, no card"] = "صور Esri، مفتاح مجاني بدون كارت",
+            ["Esri: ArcGIS Location Platform key. The free tier is 2,000,000 tiles a month and needs no payment card."] = "Esri: مفتاح من ArcGIS Location Platform. الفئة المجانية ٢ مليون صورة شهريًا ومش محتاجة كارت دفع.",
+            ["1. Sign up free at location.arcgis.com, then in the portal: New item > Developer credentials > API key credentials.\n2. Choose Public application, tick both Basemaps privileges (Static basemap tiles and Basemap styles service), set the expiry to a year, and copy the key (Esri shows it once).\n3. Paste it above, press Test, then Save."] = "١. سجّل مجانًا في location.arcgis.com، وبعدها من البوابة: New item ثم Developer credentials ثم API key credentials.\n٢. اختار Public application، وعلّم صلاحيتين Basemaps: Static basemap tiles و Basemap styles service، وخلّي الصلاحية سنة، وانسخ المفتاح (بيظهر مرة واحدة).\n٣. الصقه فوق واضغط اختبار ثم حفظ.",
+            ["Open the Esri key page..."] = "افتح صفحة مفتاح Esri...",
+            ["Paste the Esri key first, or open the Esri key page."] = "الصق مفتاح Esri الأول، أو افتح صفحة مفتاح Esri.",
+            ["No Esri key is saved yet. Run BPGMAPSET and paste your Esri key."] = "مفيش مفتاح Esri محفوظ. اكتب BPGMAPSET والصق مفتاح Esri.",
+            ["No Esri key is saved, so the live map was turned off. Open Settings > Live map source and key and paste your Esri key."] = "مفيش مفتاح Esri محفوظ، فالخريطة اتقفلت. افتح الإعدادات ثم مصدر الخريطة والمفتاح والصق مفتاح Esri.",
             // ribbon: panels
             ["Points"] = "النقاط",["Quick design"] = "التصميم السريع",["Coordinates"] = "الإحداثيات",["Edit"] = "التحرير",["Measure"] = "القياس",["Quantities"] = "الكميات",["Output"] = "المخرجات",["Settings"] = "الإعدادات",
             ["Plot"] = "الطباعة",
