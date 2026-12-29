@@ -100,7 +100,8 @@ namespace BPlus.LiveMap
         static Dictionary<Handle, double[]> SimpleGeometry(Database db, Transaction tr, double factor, bool scale, bool civilLoaded)
         {
             var named = (DBDictionary)tr.GetObject(db.NamedObjectsDictionaryId, OpenMode.ForRead);
-            if (!db.GeoDataObject.IsNull || named.Contains("BPLUS_LIVEMAP"))
+            ObjectId geoId; string geoState;
+            if (!GeoAccess.TryGet(db, out geoId, out geoState) || !geoId.IsNull || named.Contains("BPLUS_LIVEMAP"))
                 throw new InvalidOperationException(Ar.T("Scaled copy refused: drawings with a coordinate system need separate verification."));
             if (named.Contains("ACAD_DATALINK") && ((DBDictionary)tr.GetObject(named.GetAt("ACAD_DATALINK"), OpenMode.ForRead)).Count > 0)
                 throw new InvalidOperationException(Ar.T("Scaled copy refused: the drawing contains linked or unsupported objects."));

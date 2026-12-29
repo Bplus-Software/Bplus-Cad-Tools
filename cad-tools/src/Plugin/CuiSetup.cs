@@ -104,7 +104,7 @@ namespace BPlus.LiveMap
                             AddButton(row, i, RibbonButtonStyle.SmallWithText);
                         }
                     }
-                    var pr = new RibbonPanelSourceReference(tab) { PanelId = ps.ElementID }; tab.Items.Add(pr);
+                    var pr = new RibbonPanelSourceReference(tab) { PanelId = ps.ElementID, ResizeStyle = RibbonPanelResizeStyle.NoCollapse }; tab.Items.Add(pr);
 
                     void AddButton(RibbonRow row, int i, RibbonButtonStyle style)
                     {
@@ -118,9 +118,13 @@ namespace BPlus.LiveMap
                 }
                 cs.Save();
                 var saved = new CustomizationSection(candidate).MenuGroup.RibbonRoot;
-                if (!saved.RibbonTabSources.Cast<RibbonTabSource>().Any(t => t.Name == TabName && t.Id == TabId)
-                    || saved.RibbonPanelSources.Count != pn)
+                var savedTab = saved.RibbonTabSources.Cast<RibbonTabSource>().SingleOrDefault(t => t.Name == TabName && t.Id == TabId);
+                if (savedTab == null || saved.RibbonPanelSources.Count != pn)
                     return "the staged ribbon tab or its panels did not read back";
+                var savedPanels = savedTab.Items.OfType<RibbonPanelSourceReference>().ToList();
+                if (savedPanels.Count != pn || savedPanels.Select(p => p.PanelId).Distinct().Count() != pn
+                    || savedPanels.Any(p => p.ResizeStyle != RibbonPanelResizeStyle.NoCollapse))
+                    return "the staged panel collapse settings did not read back";
                 int columns = 0, buttons = 0;
                 foreach (RibbonPanelSource panel in saved.RibbonPanelSources)
                 {

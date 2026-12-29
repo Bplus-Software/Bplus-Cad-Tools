@@ -57,7 +57,8 @@ namespace BPlus.LiveMap
             var chosen = PickedFor(db); if (chosen != null) return chosen;
             try
             {
-                var gid = db.GeoDataObject;
+                ObjectId gid; string geoState;
+                if (!GeoAccess.TryGet(db, out gid, out geoState) || geoState == "unreadable") { Log.Write("Drawing geographic data exists but cannot be opened."); return PickedFor(db); }
                 if (!gid.IsNull)
                 {
                     using (var tr = db.TransactionManager.StartTransaction())

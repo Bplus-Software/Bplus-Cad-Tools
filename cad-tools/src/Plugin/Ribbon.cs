@@ -61,7 +61,8 @@ namespace BPlus.LiveMap
                 if (panel.Large) src.Items.Add(Button(panel.Buttons[0], true));
                 else AddStack(src, panel.Buttons);
                 var view = new RibbonPanel { Source = src };
-                view.ResizeStyle |= RibbonResizeStyles.NeverHideText;
+                // Text hiding and collapsing the entire panel are different host decisions.
+                view.ResizeStyle |= RibbonResizeStyles.NeverHideText | RibbonResizeStyles.NeverCollapsePanel;
                 tab.Panels.Add(view);
             }
             return tab;
@@ -159,13 +160,20 @@ namespace BPlus.LiveMap
             }
         }
 
+        /// <summary>The ribbon's own background decides the stroke colour: white marks on the dark theme, dark marks on the light one.</summary>
+        static Color Stroke()
+        {
+            try { if (Convert.ToInt32(AcApp.GetSystemVariable("COLORTHEME")) == 1) return Color.FromArgb(38, 44, 52); } catch { }
+            return Color.FromArgb(235, 238, 242);
+        }
+
         static Bitmap DrawIcon(int size, string kind)
         {
             using (var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
             using (var g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.Clear(Color.Transparent);
-                float s = size / 32f; var white = new Pen(Color.FromArgb(235, 238, 242), 2f * s);
+                float s = size / 32f; var white = new Pen(Stroke(), 2f * s);
                 Func<float, float> k = v => v * s;
                 if (kind == "clean")
                 {

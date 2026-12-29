@@ -162,6 +162,10 @@ namespace BPlus.LiveMap.Setup
                     k.SetValue("Publisher", "BPlus Software");
                     k.SetValue("InstallLocation", target);
                     k.SetValue("UninstallString", "\"" + exe + "\" /U");
+                    // The icon lives in the installed bundle, not in the setup file the user may delete after installing.
+                    string shown = Path.Combine(target, "Contents", "net48", "BPlus.CadTools.dll");
+                    if (File.Exists(shown)) k.SetValue("DisplayIcon", shown);
+                    try { long total = 0; foreach (var f in new DirectoryInfo(target).GetFiles("*", SearchOption.AllDirectories)) total += f.Length; k.SetValue("EstimatedSize", (int)(total / 1024), Microsoft.Win32.RegistryValueKind.DWord); } catch { }
                     k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);
                 }
                 Log("Install finished OK.");

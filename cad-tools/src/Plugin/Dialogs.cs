@@ -44,9 +44,19 @@ namespace BPlus.LiveMap
                 TextRenderer.DrawText(e.Graphics, e.SubItem.Text, lv.Font, new Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height), Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             };
         }
+        static Icon _appIcon; static bool _iconTried;
+        /// <summary>The B+ icon embedded in this DLL, so every dialog and the installed tool show the same mark.</summary>
+        public static Icon AppIcon()
+        {
+            if (_iconTried) return _appIcon; _iconTried = true;
+            try { using (var s = typeof(Theme).Assembly.GetManifestResourceStream("BPlus.CadTools.AppIcon.ico")) if (s != null) _appIcon = new Icon(s); }
+            catch (Exception e) { Log.Write("App icon: " + e.Message); }
+            return _appIcon;
+        }
         public static Form Base(string title, int w, int h)
         {
             var f = new Form { Text = title, BackColor = Bar, ForeColor = Text, Font = new Font("Segoe UI", 9f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(w, h), ShowInTaskbar = false };
+            var icon = AppIcon(); if (icon != null) f.Icon = icon;
             DarkTitle(f);
             f.Shown += (s0, e0) => { }; f.Load += (s0, e0) => Ar.Form(f);
             return f;

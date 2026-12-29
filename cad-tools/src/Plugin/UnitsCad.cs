@@ -168,7 +168,9 @@ namespace BPlus.LiveMap
         {
             var doc = Doc; var ed = doc.Editor; var db = doc.Database; var inv = CultureInfo.InvariantCulture;
             int cur = (int)db.Insunits; string geoNow = "none";
-            try { if (!db.GeoDataObject.IsNull) using (var tr = db.TransactionManager.StartOpenCloseTransaction()) { var g = (GeoLocationData)tr.GetObject(db.GeoDataObject, OpenMode.ForRead); geoNow = "yes, units " + g.HorizontalUnits; } } catch { geoNow = "present, not readable"; }
+            ObjectId geoId; string geoState;
+            if (GeoAccess.TryGet(db, out geoId, out geoState) && !geoId.IsNull) { try { using (var tr = db.TransactionManager.StartOpenCloseTransaction()) { var g = (GeoLocationData)tr.GetObject(geoId, OpenMode.ForRead); geoNow = "yes, units " + g.HorizontalUnits; } } catch { geoNow = "present, not readable"; } }
+            else if (geoState == "unreadable") geoNow = "present, not readable";
             string[] lt = { "?", "Scientific", "Decimal", "Engineering", "Architectural", "Fractional" }; int lu = db.Lunits;
             string luS = (lu >= 1 && lu < lt.Length ? lt[lu] : "?") + ", precision " + db.Luprec;
             int count = 0; using (var tr = db.TransactionManager.StartOpenCloseTransaction()) { var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForRead); foreach (ObjectId id in ms) count++; }
@@ -220,11 +222,11 @@ namespace BPlus.LiveMap
                 string geoErr = null; bool geoPresent = false;
                 try
                 {
-                    var geoId = db.GeoDataObject;
-                    geoPresent = !geoId.IsNull;
+                    ObjectId gid; string gstate;
+                    geoPresent = GeoAccess.TryGet(db, out gid, out gstate) && !gid.IsNull;
                     if (geoPresent) using (var tr = db.TransactionManager.StartTransaction())
                     {
-                        var g = (GeoLocationData)tr.GetObject(geoId, OpenMode.ForWrite);
+                        var g = (GeoLocationData)tr.GetObject(gid, OpenMode.ForWrite);
                         g.HorizontalUnits = UnitsValue.Meters;
                         tr.Commit();
                     }

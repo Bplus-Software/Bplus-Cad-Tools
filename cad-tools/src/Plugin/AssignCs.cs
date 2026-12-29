@@ -20,7 +20,9 @@ namespace BPlus.LiveMap
         {
             try
             {
-                var gid = db.GeoDataObject; if (gid.IsNull) return "none (no coordinate system set in this drawing)";
+                ObjectId gid; string state;
+                if (!GeoAccess.TryGet(db, out gid, out state) || state == "unreadable") return "geographic data that AutoCAD cannot open";
+                if (gid.IsNull) return "none (no coordinate system set in this drawing)";
                 using (var tr = db.TransactionManager.StartOpenCloseTransaction())
                 {
                     var g = (GeoLocationData)tr.GetObject(gid, OpenMode.ForRead); string cs = ""; try { cs = g.CoordinateSystem ?? ""; } catch { }
@@ -53,9 +55,11 @@ namespace BPlus.LiveMap
         {
             try
             {
-                var gid = db.GeoDataObject; if (gid.IsNull) return 0; string id;
+                ObjectId gid; string state;
+                if (!GeoAccess.TryGet(db, out gid, out state) || gid.IsNull) return 0;
+                string id;
                 using (var tr = db.TransactionManager.StartOpenCloseTransaction()) { var g = (GeoLocationData)tr.GetObject(gid, OpenMode.ForRead); id = g.CoordinateSystem; }
-                if (string.IsNullOrEmpty(id)) return 0; if (id.TrimStart().StartsWith("<")) { var m = System.Text.RegularExpressions.Regex.Match(id, "EPSG[^0-9<]{0,12}([0-9]{4,5})", System.Text.RegularExpressions.RegexOptions.IgnoreCase); if (m.Success) return int.Parse(m.Groups[1].Value); } using (var cs = GeoCoordinateSystem.Create(id)) return cs.EPSGcode;
+                return GeoAccess.EpsgOf(id);
             }
             catch (System.Exception e) { Log.Write("AssignCs.DrawingEpsg: " + e.Message); return 0; }
         }
@@ -184,7 +188,7 @@ namespace BPlus.LiveMap
 
         /// <summary>Sets the system on the drawing. Tries the given entry, then the alternatives with the same EPSG; each by its library ID first and then by its XML definition.
         /// Every try is checked by reading the value back; a try that fails leaves the drawing as it was. Returns null when done, else the reason it was not.</summary>
-        public static string Apply(Document doc, GeoCoordinateSystem lib, IList<string> alternatives = null, Action<Database, Transaction> move = null)
+        public static string Apply(Document doc, GeoCoordinateSystem lib, int expectedEpsg, IList<string> alternatives = null, Action<Database, Transaction> move = null)
         {
             var ids = new List<string>(); string first = null; try { first = lib.ID; } catch { }
             if (!string.IsNullOrEmpty(first)) ids.Add(first); if (alternatives != null) foreach (var a in alternatives) if (!ids.Contains(a)) ids.Add(a);
@@ -201,7 +205,7 @@ namespace BPlus.LiveMap
                 {
                     bool startedMove = false;
                     Action<Database, Transaction> checkedMove = move == null ? null : (db, tr) => { startedMove = true; move(db, tr); };
-                    string e = ApplyOne(doc, f[0], id, xml, checkedMove, out bool stateUnknown);
+                    string e = ApplyOne(doc, f[0], id, xml, expectedEpsg, checkedMove, out bool stateUnknown);
                     if (stateUnknown) return Ar.T("The drawing's geographic data could not be verified after the attempt. Check it before saving.") + "\n" + e;
                     if (e == null) { Log.Write("AssignCs: set " + id + " by " + f[1] + (errs.Count > 0 ? " after " + string.Join("; ", errs) : "")); return null; }
                     Log.Write("AssignCs: " + id + " by " + f[1] + " refused: " + e); errs.Add(id + " by " + f[1] + ": " + e);
@@ -211,16 +215,14 @@ namespace BPlus.LiveMap
             return Ar.T("Coordinate-system assignment did not complete. See the B+ log for each attempt.") + "\n" + string.Join("\n", errs);
         }
 
-        static string Squash(string x) { return new string((x ?? "").Where(c => !char.IsWhiteSpace(c)).ToArray()); }
         /// <summary>The value read back is the one that was written (XML) or names the entry (ID). Anything else is a failure.</summary>
-        static bool Same(string stored, string expectedId, string expectedXml)
+        static bool Same(string stored, string expectedId, string expectedXml, int expectedEpsg)
         {
-            if (string.IsNullOrWhiteSpace(stored)) return false;
-            if (string.Equals(stored.Trim(), expectedId, StringComparison.OrdinalIgnoreCase)) return true;
-            return !string.IsNullOrWhiteSpace(expectedXml) && Squash(stored) == Squash(expectedXml);
+            // AutoCAD stores the definition in its own normalised form; the meaning is the EPSG code it resolves to.
+            return CsVerify.Same(stored, expectedId, expectedXml, expectedEpsg, GeoAccess.EpsgOf);
         }
 
-        static string ApplyOne(Document doc, string csValue, string expectedId, string expectedXml, Action<Database, Transaction> move, out bool stateUnknown)
+        static string ApplyOne(Document doc, string csValue, string expectedId, string expectedXml, int expectedEpsg, Action<Database, Transaction> move, out bool stateUnknown)
         {
             stateUnknown = false;
             var db = doc.Database;
@@ -232,27 +234,43 @@ namespace BPlus.LiveMap
                     double cx = 0, cy = 0; try { var a = db.Extmin; var b = db.Extmax; if (b.X > a.X && Math.Abs(b.X) < 1e9) { cx = (a.X + b.X) / 2; cy = (a.Y + b.Y) / 2; } } catch { }
                     var units = UnitsValue.Meters; try { if (db.Insunits != UnitsValue.Undefined) units = db.Insunits; } catch { }
                     phase = "look up geographic data";
-                    var geoId = db.GeoDataObject;
-                    if (geoId.IsNull)
+                    ObjectId geoId; string geoState;
+                    if (!GeoAccess.TryGet(db, out geoId, out geoState) || geoState == "unreadable")
+                        return Ar.T("This drawing has geographic data that AutoCAD cannot open. Nothing was changed. Run the MAPCSASSIGN command once in this drawing, then try again.");
+                    if (geoState == "none")
                     {
                         if (move != null) return Ar.T("Moving needs an existing readable geographic record. Nothing was moved.");
-                        // everything is set BEFORE it is posted, so a refused system leaves no half-written object behind
-                        phase = "set and post new geographic data";
+                        // Create the record the way Autodesk documents it: post it, then set the definition on the posted object.
+                        phase = "create geographic data";
                         var gd = new GeoLocationData(); gd.BlockTableRecordId = SymbolUtilityServices.GetBlockModelSpaceId(db);
-                        gd.TypeOfCoordinates = TypeOfCoordinates.CoordinateTypeGrid; gd.CoordinateSystem = csValue;
-                        gd.DesignPoint = new Point3d(cx, cy, 0); gd.ReferencePoint = new Point3d(cx, cy, 0);
-                        try { gd.HorizontalUnits = units; } catch { }
-                        try { gd.ScaleEstimationMethod = ScaleEstimationMethod.ScaleEstMethodUnity; } catch { }
                         stateUnknown = true;
                         gd.PostToDb();
-                        string back = null; try { using (var tr = db.TransactionManager.StartOpenCloseTransaction()) back = ((GeoLocationData)tr.GetObject(db.GeoDataObject, OpenMode.ForRead)).CoordinateSystem; } catch (System.Exception ex) { Log.Write("AssignCs read-back: " + ex.Message); }
-                        if (!Same(back, expectedId, expectedXml))
+                        try
                         {
-                            try { using (var tr = db.TransactionManager.StartTransaction()) { var o = tr.GetObject(db.GeoDataObject, OpenMode.ForWrite); o.Erase(); tr.Commit(); }
-                                stateUnknown = !db.GeoDataObject.IsNull;
-                            } catch (System.Exception ex) { Log.Write("AssignCs could not remove the new geographic data: " + ex.Message); }
-                            return "the value was not kept (read back: " + (back ?? "nothing") + ")";
+                            phase = "set the coordinate system";
+                            gd.TypeOfCoordinates = TypeOfCoordinates.CoordinateTypeGrid;
+                            gd.CoordinateSystem = csValue;
+                            gd.DesignPoint = new Point3d(cx, cy, 0); gd.ReferencePoint = new Point3d(cx, cy, 0);
+                            try { gd.HorizontalUnits = units; } catch { }
+                            try { gd.ScaleEstimationMethod = ScaleEstimationMethod.ScaleEstMethodUnity; } catch { }
+                            phase = "verify the coordinate system";
+                            string back = GeoAccess.ReadSystem(db);
+                            if (!Same(back, expectedId, expectedXml, expectedEpsg)) throw new InvalidOperationException("the value was not kept (read back: " + (back ?? "nothing") + ")");
                         }
+                        catch
+                        {
+                            // Remove only the record this attempt created, and only when it cannot be read back.
+                            try
+                            {
+                                ObjectId created; string made;
+                                if (GeoAccess.TryGet(db, out created, out made) && !created.IsNull)
+                                    using (var tr = db.TransactionManager.StartTransaction()) { var o = tr.GetObject(created, OpenMode.ForWrite); o.Erase(); tr.Commit(); }
+                            }
+                            catch (System.Exception ex) { Log.Write("AssignCs could not remove the new geographic data: " + ex.Message); }
+                            stateUnknown = false;
+                            throw;
+                        }
+                        stateUnknown = false;
                     }
                     else using (var tr = db.TransactionManager.StartTransaction())
                     {
@@ -269,12 +287,12 @@ namespace BPlus.LiveMap
                             try { g.HorizontalUnits = units; } catch { }
                             try { g.ScaleEstimationMethod = ScaleEstimationMethod.ScaleEstMethodUnity; } catch { }
                             phase = "verify coordinate system";
-                            string back = g.CoordinateSystem; if (!Same(back, expectedId, expectedXml)) throw new InvalidOperationException("the value was not kept (read back: " + (back ?? "nothing") + ")");
+                            string back = g.CoordinateSystem; if (!Same(back, expectedId, expectedXml, expectedEpsg)) throw new InvalidOperationException("the value was not kept (read back: " + (back ?? "nothing") + ")");
                             if (move != null)
                             {
                                 phase = "move geometry and record the verified system";
                                 move(db, tr);
-                                if (!Same(g.CoordinateSystem, expectedId, expectedXml)) throw new InvalidOperationException("Coordinate system changed during the move.");
+                                if (!Same(g.CoordinateSystem, expectedId, expectedXml, expectedEpsg)) throw new InvalidOperationException("Coordinate system changed during the move.");
                             }
                             phase = "commit changes";
                             tr.Commit();
@@ -364,7 +382,7 @@ namespace BPlus.LiveMap
                         if (!mv.Enabled || doc.Database.Insunits != UnitsValue.Meters) return;
                         move = (db, tr) => { Commands.MoveAllModel(db, tr, src, chosen); DrawingCs.SaveEpsg(db, chosen.Epsg, tr); };
                     }
-                    var err = Apply(doc, lib, picked == null ? Alternatives : null, move);
+                    var err = Apply(doc, lib, chosen.Epsg, picked == null ? Alternatives : null, move);
                     if (err == null) { res = mv.Checked ? 3 : 2; f.DialogResult = DialogResult.OK; }
                     else MessageBox.Show(f, err, Ar.T("B+ CAD Tools"));
                 };
