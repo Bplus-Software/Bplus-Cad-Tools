@@ -24,7 +24,13 @@ namespace BPlus.LiveMap
             using (var f = Theme.Base("About B+ CAD Tools", 520, 260))
             {
                 int y = 16;
-                f.Controls.Add(new Label { Text = "B+ CAD Tools " + App.Version, Left = 20, Top = y, Width = 480, Height = 26, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = Theme.Text, BackColor = Color.Transparent }); y += 30;
+                var icon = Theme.AppIcon();
+                if (icon != null)
+                {
+                    var logo = new PictureBox { Left = 440, Top = 12, Width = 60, Height = 60, SizeMode = PictureBoxSizeMode.Zoom, Image = icon.ToBitmap(), BackColor = Color.Transparent };
+                    f.Controls.Add(logo);
+                }
+                f.Controls.Add(new Label { Text = "B+ CAD Tools " + App.Version, Left = 20, Top = y, Width = 400, Height = 26, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = Theme.Text, BackColor = Color.Transparent }); y += 30;
                 f.Controls.Add(Theme.Lbl("Early experimental version for AutoCAD and Civil 3D 2021 to 2026.", 20, y, 480, true)); y += 22;
                 f.Controls.Add(Link("Updates: github.com/Bplus-Software/Bplus-Cad-Tools", Org + "/Bplus-Cad-Tools", 20, y, 480)); y += 22;
                 f.Controls.Add(Theme.Lbl("Settings and log: " + Paths.Dir, 20, y, 480, true)); y += 30;
