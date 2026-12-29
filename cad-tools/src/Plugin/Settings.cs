@@ -138,7 +138,7 @@ namespace BPlus.LiveMap
                 f.Controls.Add(Theme.Lbl("Default text height for point labels (drawing units)", 16, 188, 310));
                 var th = new TextBox { Left = 330, Top = 185, Width = 80, BorderStyle = BorderStyle.FixedSingle, Text = Config.TextHeight.ToString(System.Globalization.CultureInfo.InvariantCulture) }; Theme.Style(th);
                 f.Controls.Add(Theme.Lbl("Lengths are shown in m and areas in m2.", 16, 306, 480, true));
-                var codes = Theme.Btn("Point codes (rules for import and Connect points)...", 16, 40, 400); var map = Theme.Btn("Live Map settings and Google key...", 184, 334, 250);
+                var codes = Theme.Btn("Point codes (rules for import and Connect points)...", 16, 40, 400); var map = Theme.Btn("Live map source and key...", 184, 334, 250);
                 var upd = Theme.Btn("Check for updates now", 16, 378, 180, true); var rel = Theme.Btn("Open releases page", 204, 378, 160); var logb = Theme.Btn("Open log folder", 372, 378, 130);
                 var info = Theme.Lbl("Update: the installer is downloaded, its SHA-256 is checked, and you confirm before it runs.", 16, 414, 490, true); info.Height = 36;
                 var ok = Theme.Btn("Save", 324, 536, 85, true); var cancel = Theme.Btn("Cancel", 417, 536, 85);
@@ -148,7 +148,7 @@ namespace BPlus.LiveMap
                 showMap.Click += (s, e) => { try { var dd = AcApp.DocumentManager.MdiActiveDocument; f.DialogResult = DialogResult.Cancel; if (dd != null) dd.SendStringToExecute("BPGMAP ", true, false, false); } catch { } };
                 mapOpt.Click += (s, e) => { try { var dd = AcApp.DocumentManager.MdiActiveDocument; f.DialogResult = DialogResult.Cancel; if (dd != null) dd.SendStringToExecute("BPMAPOPT ", true, false, false); } catch { } };
                 codes.Click += (s, e) => { var t = SurveyUi.Codes(SurveyCad.RulesText()); if (t != null) SurveyCad.SaveRulesText(t); };
-                map.Click += (s, e) => SettingsDialog.Show();
+                map.Click += (s, e) => MapSourceUi.Show();
                 upd.Click += (s, e) => { try { var dd = AcApp.DocumentManager.MdiActiveDocument; f.DialogResult = DialogResult.Cancel; if (dd != null) dd.SendStringToExecute("BPUPDATE ", true, false, false); } catch { } };
                 rel.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/Bplus-Software/Bplus-Cad-Tools/releases") { UseShellExecute = true }); } catch { } };
                 logb.Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Paths.Dir) { UseShellExecute = true }); } catch { } };

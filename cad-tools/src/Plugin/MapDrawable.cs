@@ -15,10 +15,20 @@ namespace BPlus.LiveMap
     {
         public ImageBGRA32 Image; public Point3d Origin; public Vector3d U, V; IntPtr _buf;
         public static PlacedTile From(byte[] encoded, Point3d origin, Vector3d u, Vector3d v, int opacityPercent, bool flipRows)
+        { return From(encoded, null, origin, u, v, opacityPercent, flipRows); }
+
+        /// <summary>An overlay (Esri's labels over imagery) is drawn on top of the tile before it is handed to AutoCAD.</summary>
+        public static PlacedTile From(byte[] encoded, byte[] overlay, Point3d origin, Vector3d u, Vector3d v, int opacityPercent, bool flipRows)
         {
             using (var ms = new MemoryStream(encoded))
-            using (var bmp = new Bitmap(ms))
+            using (var src = new Bitmap(ms))
+            using (var composed = overlay == null ? null : new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb))
             {
+                if (overlay != null)
+                {
+                    using (var g = Graphics.FromImage(composed)) { g.DrawImage(src, 0, 0, src.Width, src.Height); using (var oms = new MemoryStream(overlay)) using (var ov = new Bitmap(oms)) g.DrawImage(ov, 0, 0, src.Width, src.Height); }
+                }
+                var bmp = overlay == null ? src : composed;
                 int w = bmp.Width, h = bmp.Height;
                 var rect = new Rectangle(0, 0, w, h);
                 var data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);

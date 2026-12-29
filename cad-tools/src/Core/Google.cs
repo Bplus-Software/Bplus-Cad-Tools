@@ -13,12 +13,13 @@ namespace BPlus.LiveMap.Core
 
     public sealed class TileResult
     {
-        public byte[] Data; public string CacheControl; public bool FromCache; public int StatusCode; public string Error;
+        public byte[] Data; public byte[] Overlay; public string CacheControl; public bool FromCache; public int StatusCode; public string Error;
     }
 
     /// <summary>Client for Google's Map Tiles API (2D tiles). Needs the user's own API key.</summary>
-    public sealed class GoogleTiles
+    public sealed class GoogleTiles : ITileSource
     {
+        public string Attribution { get { return "Google Maps"; } }
         const string DirectHost = "https://tile.googleapis.com";
         readonly Func<string> _hostProv; readonly Func<CancellationToken, Task<string>> _cred; string _lastHost = "";
         string Host { get { string h = _hostProv == null ? null : _hostProv(); return string.IsNullOrEmpty(h) ? DirectHost : h.TrimEnd('/'); } }

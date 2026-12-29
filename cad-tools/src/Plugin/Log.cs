@@ -9,6 +9,7 @@ namespace BPlus.LiveMap
         public static string Settings { get { return Path.Combine(Dir, "settings.txt"); } }
         public static string Usage { get { return Path.Combine(Dir, "usage.txt"); } }
         public static string KeyFile { get { return Path.Combine(Dir, "key.bin"); } }
+        public static string EsriKeyFile { get { return Path.Combine(Dir, "key-esri.bin"); } }
         public static string LogFile { get { return Path.Combine(Dir, "log.txt"); } }
     }
 

@@ -20,6 +20,9 @@ namespace BPlus.LiveMap
         // "shared" = BPlus map server (default). "own" = the user's own Google key.
         public static bool SharedAvailable { get { return !Defaults.ServerUrl.Contains("@@"); } }
         public static bool UseOwnKey { get { if (!SharedAvailable) return true; return F.Get("mode", "shared") == "own"; } set { F.Set("mode", value ? "own" : "shared"); F.Save(); } }
+        /// <summary>"google" (Google Map Tiles API, billed key) or "esri" (ArcGIS static basemap tiles, free key).</summary>
+        public static string MapProvider { get { return F.Get("mapProvider", "google") == "esri" ? "esri" : "google"; } set { F.Set("mapProvider", value == "esri" ? "esri" : "google"); F.Save(); } }
+        public static bool UseEsri { get { return MapProvider == "esri"; } }
         /// <summary>"auto" (follows Civil 3D), "ar" or "en".</summary>
         public static string Language { get { string v = F.Get("language", "auto"); return v == "ar" || v == "en" ? v : "auto"; } set { F.Set("language", value); F.Save(); Ar.Reset(); } }
         /// <summary>Automatic text height: about 2.5 mm on paper at the annotation scale (see TextH).</summary>

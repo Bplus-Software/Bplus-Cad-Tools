@@ -31,7 +31,19 @@ namespace BPlus.LiveMap
     {
         public static readonly TileCache Cache = new TileCache(400);
         public static readonly UsageCounter Usage = new UsageCounter(Paths.Usage);
-        public static readonly GoogleTiles Client = new GoogleTiles(Credential, () => Config.UseOwnKey ? "" : Config.ServerUrl, Cache, Usage);
+        static GoogleTiles _google; static Core.EsriTiles _esri;
+        /// <summary>The imagery source for this session: Google (billed key) or Esri (free key).</summary>
+        public static Core.ITileSource Client
+        {
+            get
+            {
+                if (Config.UseEsri) return _esri ?? (_esri = new Core.EsriTiles(EsriCredential, Cache, Usage));
+                return _google ?? (_google = new GoogleTiles(Credential, () => Config.UseOwnKey ? "" : Config.ServerUrl, Cache, Usage));
+            }
+        }
+        /// <summary>Drops the cached clients so a source change takes effect without restarting AutoCAD.</summary>
+        public static void ResetSource() { try { _google = null; _esri = null; Cache.Clear(); } catch { } }
+        static System.Threading.Tasks.Task<string> EsriCredential(System.Threading.CancellationToken ct) { return System.Threading.Tasks.Task.FromResult(KeyStore.GetEsri()); }
         static readonly System.Net.Http.HttpClient Reg = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         static readonly SemaphoreSlim RegLock = new SemaphoreSlim(1, 1);
 
@@ -216,14 +228,15 @@ namespace BPlus.LiveMap
         {
             Plan plan;
             try { plan = MakePlan(prov, vi); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
-            if (Config.UseOwnKey && string.IsNullOrEmpty(KeyStore.Get())) { Say(Ar.T("No Google API key is saved yet. Run BPGMAPSET and paste your key."), true); try { System.Windows.Forms.MessageBox.Show(Ar.T("No Google key is saved, so the live map was turned off. Open Settings > Live Map settings and Google key and paste your key."), Ar.T("B+ CAD Tools - Live Map")); } catch { } On = false; Config.Enabled = false; RemoveTransient(); return; }
+            if (Config.UseEsri && string.IsNullOrEmpty(KeyStore.GetEsri())) { Say(Ar.T("No Esri key is saved yet. Run BPGMAPSET and paste your free ArcGIS key."), true); try { System.Windows.Forms.MessageBox.Show(Ar.T("No Esri key is saved, so the live map was turned off. Open Settings > Live Map source and key and paste your free ArcGIS key."), Ar.T("B+ CAD Tools - Live Map")); } catch { } On = false; Config.Enabled = false; RemoveTransient(); return; }
+            if (!Config.UseEsri && Config.UseOwnKey && string.IsNullOrEmpty(KeyStore.Get())) { Say(Ar.T("No Google API key is saved yet. Run BPGMAPSET and paste your key."), true); try { System.Windows.Forms.MessageBox.Show(Ar.T("No Google key is saved, so the live map was turned off. Open Settings > Live Map settings and Google key and paste your key."), Ar.T("B+ CAD Tools - Live Map")); } catch { } On = false; Config.Enabled = false; RemoveTransient(); return; }
             if (_current != null && _current.Cts != null) _current.Cts.Cancel();
             plan.Cts = new CancellationTokenSource(); _current = plan; _busy = true;
-            if (!_warned && Usage.ThisMonth >= Config.WarnAt) { _warned = true; Say("Google tile requests this month: " + Usage.ThisMonth + " (your warning level is " + Config.WarnAt + ").", true); }
+            if (!Config.UseEsri && !_warned && Usage.ThisMonth >= Config.WarnAt) { _warned = true; Say("Google tile requests this month: " + Usage.ThisMonth + " (your warning level is " + Config.WarnAt + ").", true); }
             var ct = plan.Cts.Token; var kind = plan.Kind;
             Task.Run(async () =>
             {
-                var got = new Dictionary<TileId, byte[]>(); string err = null;
+                var got = new Dictionary<TileId, byte[]>(); var overlays = new Dictionary<TileId, byte[]>(); string err = null;
                 try
                 {
                     await Client.UpdateViewportAsync(kind, plan.Zoom, plan.South, plan.West, plan.North, plan.East, ct).ConfigureAwait(false);
@@ -235,6 +248,7 @@ namespace BPlus.LiveMap
                         {
                             var r = await Client.GetTileAsync(kind, t, ct).ConfigureAwait(false);
                             if (r.Data != null) lock (got) got[t] = r.Data; else if (err == null) err = r.Error;
+                            if (r.Overlay != null) lock (overlays) overlays[t] = r.Overlay;
                         }
                         finally { sem.Release(); }
                     }).ToArray();
@@ -242,11 +256,11 @@ namespace BPlus.LiveMap
                 }
                 catch (OperationCanceledException) { _ui.Post(_ => { _busy = false; }, null); return; }
                 catch (Exception e) { err = e.Message; }
-                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(plan, got, err); }, null);
+                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(plan, got, overlays, err); }, null);
             });
         }
 
-        static void Apply(Plan plan, Dictionary<TileId, byte[]> got, string err)
+        static void Apply(Plan plan, Dictionary<TileId, byte[]> got, Dictionary<TileId, byte[]> overlays, string err)
         {
             if (!On) return;
             if (err != null && got.Count == 0) { LastError = err; Say(err, true); return; }
@@ -259,13 +273,14 @@ namespace BPlus.LiveMap
                 {
                     byte[] data; if (!got.TryGetValue(t, out data)) continue;
                     var pl = plan.Place[t];
-                    try { fresh.Add(PlacedTile.From(data, pl.Item1, pl.Item2, pl.Item3, plan.Opacity, plan.Flip)); }
+                    byte[] overlay; overlays.TryGetValue(t, out overlay);
+                    try { fresh.Add(PlacedTile.From(data, overlay, pl.Item1, pl.Item2, pl.Item3, plan.Opacity, plan.Flip)); }
                     catch (Exception e) { Log.Write("Tile " + t + " could not be decoded: " + e.Message); }
                 }
                 _drawable.Tiles = fresh;
                 var vi = plan.View;
                 string cr = Client.Copyright;
-                _drawable.Attribution = "Google Maps" + (string.IsNullOrEmpty(cr) ? "" : "  |  " + cr);
+                _drawable.Attribution = Client.Attribution + (string.IsNullOrEmpty(cr) ? "" : "  |  " + cr);
                 _drawable.AttrHeight = vi.Height * 0.014;
                 _drawable.AttrDir = vi.RightDir;
                 var up = new Vector3d(-vi.RightDir.Y, vi.RightDir.X, 0);

@@ -14,7 +14,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.48-experimental";
+        public static string Version = "0.4.49-experimental";
         public void Initialize()
         {
             try
@@ -60,7 +60,7 @@ namespace BPlus.LiveMap
         }
         public static void Off() { Guard("BPGMAP", () => { Engine.SetOn(false); Doc?.Editor.WriteMessage(Ar.T("\n[BPlus map] Live map off.\n")); }); }
 
-        [CommandMethod("BPGMAPSET")] public static void Set() { Guard("BPGMAPSET", SettingsDialog.Show); }
+        [CommandMethod("BPGMAPSET")] public static void Set() { Guard("BPGMAPSET", MapSourceUi.Show); }
 
         [CommandMethod("BPGMAPTYPE")]
         public static void Type()
