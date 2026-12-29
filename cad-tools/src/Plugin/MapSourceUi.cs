@@ -13,7 +13,7 @@ namespace BPlus.LiveMap
     {
         public static void Show()
         {
-            using (var f = Theme.Base("B+ CAD Tools - Live Map source and key", 620, 400))
+            using (var f = Theme.Base("B+ CAD Tools - Live Map source and key", 660, 440))
             {
                 int y = 14;
                 f.Controls.Add(Theme.Lbl("Map source", 16, y, 300, true)); y += 26;
@@ -27,9 +27,9 @@ namespace BPlus.LiveMap
 
                 var result = Theme.Lbl("", 16, y, 580, true); result.Height = 40; result.ForeColor = Color.FromArgb(255, 200, 90); f.Controls.Add(result); y += 46;
 
-                var steps = Theme.Lbl("", 16, y, 580, true); steps.Height = 92; f.Controls.Add(steps); y += 96;
+                var steps = Theme.Lbl("", 16, y, 620, true); steps.Height = 118; f.Controls.Add(steps); y += 122;
 
-                var get = Theme.Btn(Ar.T("Get a free Esri key..."), 16, 320, 190); var save = Theme.Btn(Ar.T("Save"), 404, 320, 90, true); var cancel = Theme.Btn(Ar.T("Cancel"), 502, 320, 90);
+                var get = Theme.Btn(Ar.T("Get a free Esri key..."), 16, 358, 190); var save = Theme.Btn(Ar.T("Save"), 444, 358, 90, true); var cancel = Theme.Btn(Ar.T("Cancel"), 542, 358, 90);
                 f.Controls.AddRange(new Control[] { get, save, cancel }); f.CancelButton = cancel;
 
                 Action refresh = () =>
@@ -44,7 +44,7 @@ namespace BPlus.LiveMap
                     result.Text = saved ? Ar.T("A key is saved on this PC.") : Ar.T("No key is saved yet.");
                     result.ForeColor = saved ? Color.FromArgb(140, 220, 170) : Color.FromArgb(255, 200, 90);
                     steps.Text = isEsri
-                        ? Ar.T("1. Open the free ArcGIS Location Platform page and sign up with your email (no card).\n2. In the dashboard open API keys, create a key, and copy it.\n3. Paste it above, press Test, then Save.")
+                        ? Ar.T("1. Open the free ArcGIS Location Platform page and sign up with your email (no card).\n2. In the portal: New item > Developer credentials > API key credentials. Choose Public application, tick Basemaps > Static basemap tiles, set the expiry to a year, then copy the key.\n3. Paste it above, press Test, then Save.")
                         : Ar.T("Google key: create it in Google Cloud, enable Map Tiles API, and restrict the key to that API.");
                 };
                 esri.CheckedChanged += (s, e) => { if (esri.Checked) google.Checked = false; refresh(); };

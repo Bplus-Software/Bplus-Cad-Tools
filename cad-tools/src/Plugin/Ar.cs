@@ -108,7 +108,7 @@ namespace BPlus.LiveMap
             ["Test"] = "اختبار",
             ["A key is saved on this PC."] = "في مفتاح محفوظ على الجهاز.",
             ["No key is saved yet."] = "مفيش مفتاح محفوظ لسه.",
-            ["1. Open the free ArcGIS Location Platform page and sign up with your email (no card).\n2. In the dashboard open API keys, create a key, and copy it.\n3. Paste it above, press Test, then Save."] = "١. افتح صفحة ArcGIS Location Platform المجانية وسجّل بإيميلك (بدون كارت).\n٢. من لوحة التحكم افتح API keys واعمل مفتاح وانسخه.\n٣. الصقه فوق واضغط اختبار ثم حفظ.",
+            ["1. Open the free ArcGIS Location Platform page and sign up with your email (no card).\n2. In the portal: New item > Developer credentials > API key credentials. Choose Public application, tick Basemaps > Static basemap tiles, set the expiry to a year, then copy the key.\n3. Paste it above, press Test, then Save."] = "١. افتح صفحة ArcGIS Location Platform المجانية وسجّل بإيميلك (بدون كارت).\n٢. من البوابة: New item ثم Developer credentials ثم API key credentials، اختار Public application، وعلّم على Basemaps ثم Static basemap tiles، وحدّد الصلاحية سنة، وانسخ المفتاح.\n٣. الصقه فوق واضغط اختبار ثم حفظ.",
             ["Google key: create it in Google Cloud, enable Map Tiles API, and restrict the key to that API."] = "مفتاح جوجل: اعمله من Google Cloud، فعّل Map Tiles API، وحدّد المفتاح على الـ API دي.",
             ["Testing the Esri key..."] = "بيختبر مفتاح Esri...",
             ["The Esri key works."] = "مفتاح Esri شغال.",
