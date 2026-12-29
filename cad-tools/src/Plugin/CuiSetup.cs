@@ -37,6 +37,11 @@ namespace BPlus.LiveMap
         /// <summary>The real work. manual = typed command (asks nothing extra, forces a rebuild).</summary>
         public static void Run(bool manual)
         {
+            if (Ribbon.TabsNeeded > 1)
+            {   // the menu file holds one tab per panel set; this screen needs several, so the tab built in code is the right one
+                Say("This screen needs " + Ribbon.TabsNeeded + " B+ tabs, and the menu-file setup only makes one wide tab that runs off the screen. The tab built in code is used instead; nothing in your menu file was changed.");
+                Write("off"); return;
+            }
             string menu = Convert.ToString(AcApp.GetSystemVariable("MENUNAME")); string main = Path.GetFullPath(menu + ".cuix");
             if (!File.Exists(main)) { Say("Main menu file not found (" + main + "). The tab built in code is used instead."); Write(App.Version); return; }
             var fi = new FileInfo(main); if (fi.IsReadOnly) { Say("The main menu file is read-only. The tab built in code is used instead."); Write(App.Version); return; }

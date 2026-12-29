@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BPlus.LiveMap
 {
@@ -39,6 +40,45 @@ namespace BPlus.LiveMap
                 P("Output", false, L("Export points", "BPEXPORT ", "export", "Export points to a clean text or csv file"), L("Coordinates", "BPCOORD ", "coord", "Write E and N at points and vertices")),
                 P("Settings", false, L("Settings", "BPSETTINGS ", "sliders", "Options, point defaults, updates"), L("Check updates", "BPUPDATE ", "update", "Check GitHub for a newer version and install it", "Updates"), L("About", "BPABOUT ", "about", "Version and where settings are kept"), L("Clean drawing", "BPCLEAN ", "clean", "Remove empty layers, unused blocks and styles, zero-length objects (and duplicates if ticked) to make the file smaller. Saves a backup first")),
             };
+        }
+
+        /// <summary>How many panels go on each tab so that no tab is wider than the ribbon, using as few tabs as possible
+        /// and splitting the panels evenly between them. A panel wider than the whole ribbon still gets a tab of its own:
+        /// nothing is dropped and no label is hidden.</summary>
+        public static int[] PackTabs(IList<double> panelWidths, double available)
+        {
+            if (panelWidths == null || panelWidths.Count == 0) return new int[0];
+            int n = panelWidths.Count;
+            var w = new double[n];
+            for (int i = 0; i < n; i++) { double v = panelWidths[i]; w[i] = (double.IsNaN(v) || v < 0) ? 0 : v; }
+            if (double.IsNaN(available) || available <= 0) return new[] { n };
+
+            int fewest = 1; double used = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (used > 0 && used + w[i] > available) { fewest++; used = 0; }
+                used += w[i];
+            }
+
+            var prefix = new double[n + 1];
+            for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + w[i];
+            var best = new double[fewest + 1, n + 1];
+            var from = new int[fewest + 1, n + 1];
+            for (int j = 0; j <= fewest; j++) for (int i = 0; i <= n; i++) best[j, i] = double.MaxValue;
+            best[0, 0] = 0;
+            for (int j = 1; j <= fewest; j++)
+                for (int i = 1; i <= n; i++)
+                    for (int k = 0; k < i; k++)
+                    {
+                        if (best[j - 1, k] == double.MaxValue) continue;
+                        double part = prefix[i] - prefix[k];
+                        double worst = Math.Max(best[j - 1, k], part);
+                        if (worst < best[j, i]) { best[j, i] = worst; from[j, i] = k; }
+                    }
+            var counts = new int[fewest];
+            int end = n;
+            for (int j = fewest; j >= 1; j--) { int k = from[j, end]; counts[j - 1] = end - k; end = k; }
+            return counts;
         }
 
         // Width is based on the longest rendered label in each stack. Allow room for the

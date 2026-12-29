@@ -51,4 +51,35 @@ public class RibbonLayoutTests
     [InlineData(49.25, 86)]
     [InlineData(125, 161)]
     public void StackWidthKeepsIconAndTextSpace(double labelWidth, double expected) => Assert.Equal(expected, RibbonLayout.StackWidth(labelWidth));
+
+    [Fact]
+    public void TabsArePackedToTheRibbonWidth()
+    {
+        Assert.Equal(new[] { 3 }, RibbonLayout.PackTabs(new[] { 100.0, 100, 100 }, 1000));
+        Assert.Equal(new[] { 1, 1, 1 }, RibbonLayout.PackTabs(new[] { 600.0, 600, 600 }, 1000));
+        Assert.Equal(new[] { 2, 2 }, RibbonLayout.PackTabs(new[] { 300.0, 300, 300, 300 }, 700));
+        Assert.Equal(new[] { 1, 1 }, RibbonLayout.PackTabs(new[] { 1200.0, 300 }, 1000));
+        Assert.Empty(RibbonLayout.PackTabs(new double[0], 1000));
+        Assert.Equal(new[] { 4 }, RibbonLayout.PackTabs(new[] { 500.0, 500, 500, 500 }, 0));
+        Assert.Equal(new[] { 4 }, RibbonLayout.PackTabs(new[] { 500.0, 500, 500, 500 }, double.NaN));
+    }
+
+    [Fact]
+    public void NoPackedTabIsWiderThanTheRibbonUnlessItHoldsOnePanel()
+    {
+        var widths = RibbonLayout.Create(s => s).Select(p => 80.0 + p.Buttons.Length * 55).ToList();
+        double[] available = { 700, 1000, 1280, 1600, 2400 };
+        foreach (var room in available)
+        {
+            var counts = RibbonLayout.PackTabs(widths, room);
+            Assert.Equal(widths.Count, counts.Sum());
+            int at = 0;
+            foreach (var n in counts)
+            {
+                double used = widths.Skip(at).Take(n).Sum();
+                if (n > 1) Assert.True(used <= room, "tab of " + n + " panels needs " + used + " but only " + room + " is free");
+                at += n;
+            }
+        }
+    }
 }

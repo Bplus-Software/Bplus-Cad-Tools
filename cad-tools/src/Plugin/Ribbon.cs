@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Windows.Media.Imaging;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.Windows;
@@ -39,49 +40,111 @@ namespace BPlus.LiveMap
             try
             {
                 var rc = ComponentManager.Ribbon; if (rc == null) return;
-                RibbonTab code = null; int n = 0;
-                foreach (var t in rc.Tabs) { if (t.Id == TabId) code = t; if (t.Id == TabId || t.Title == TabTitle) n++; }
-                if (n == 0) { if (TryBuild()) { _readded++; Log.Write("Ribbon tab was missing and was added again (" + _readded + ")."); } }
-                else if (n > 1 && code != null) { if (!_dupLogged) { _dupLogged = true; Log.Write("Ribbon: two B+ tabs are present. Nothing is removed while Civil 3D runs; BPRIBBONRESET removes the extra one."); } }
+                int ours = 0, all = 0;
+                foreach (var t in rc.Tabs)
+                {
+                    if (t.Id != null && (t.Id == TabId || t.Id.StartsWith(TabId + "_", StringComparison.Ordinal))) ours++;
+                    if (t.Title != null && (t.Title == TabTitle || t.Title.StartsWith(TabTitle + " ", StringComparison.Ordinal))) all++;
+                }
+                if (ours < _expectedTabs) { if (TryBuild()) { _readded++; Log.Write("A B+ ribbon tab was missing and was added again (" + _readded + ")."); } }
+                else if (all > ours) { if (!_dupLogged) { _dupLogged = true; Log.Write("Ribbon: more B+ tabs are present than this build makes. Nothing is removed while Civil 3D runs; BPRIBBONRESET removes the extra one."); } }
             }
             catch (Exception ex) { Log.Write("Ribbon watch: " + ex.Message); }
         }
-        public static bool AddNow() { _last = DateTime.MinValue; try { var rc = ComponentManager.Ribbon; if (rc == null) return false; foreach (var t in rc.Tabs) if (t.Id == TabId || t.Title == TabTitle) return true; return TryBuild(); } catch { return false; } }
+        public static bool AddNow() { _last = DateTime.MinValue; try { return TryBuild(); } catch { return false; } }
 
         public static void SavePng(int size, string kind, string path)
         {
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(Icon(size, kind))); using (var fs = File.Create(path)) enc.Save(fs);
         }
-        static RibbonTab MakeTab()
-        {
-            var tab = new RibbonTab { Title = TabTitle, Id = TabId };
-            foreach (var panel in RibbonLayout.Create(Ar.T))
-            {
-                var src = new RibbonPanelSource { Title = panel.Title };
-                if (panel.Large) src.Items.Add(Button(panel.Buttons[0], true));
-                else AddStack(src, panel.Buttons);
-                var view = new RibbonPanel { Source = src };
-                // Text hiding and collapsing the entire panel are different host decisions.
-                view.ResizeStyle |= RibbonResizeStyles.NeverHideText | RibbonResizeStyles.NeverCollapsePanel;
-                tab.Panels.Add(view);
-            }
-            return tab;
-        }
 
-        static bool TryBuild()
+        static int _expectedTabs = 1, _widthTries;
+        /// <summary>How many B+ tabs this screen needs. More than one means the ribbon is too narrow for a single tab.</summary>
+        public static int TabsNeeded { get { return _expectedTabs < 1 ? 1 : _expectedTabs; } }
+
+        /// <summary>Usable width of the ribbon panel strip. A window narrower than the whole tab is why panels ran off the screen:
+        /// on a 1920 screen at 150% Windows scaling the ribbon is about 1280 DIP wide, and the B+ panels need more than twice that.</summary>
+        static double AvailableWidth()
         {
             try
             {
-                var rc = ComponentManager.Ribbon; if (rc == null) return false;
-                foreach (var t in rc.Tabs) if (t.Id == TabId || t.Title == TabTitle) return true;
-                var tab = MakeTab();
-                rc.Tabs.Add(tab);
-                Log.Write("Ribbon tab added.");
-                return true;
+                var rc = ComponentManager.Ribbon;
+                double w = rc == null ? 0 : rc.ActualWidth;
+                if (double.IsNaN(w) || w < 400)
+                {   // the ribbon has not been laid out yet: use the screen width in DIPs
+                    try
+                    {
+                        double scale = 1.0;
+                        try { scale = System.Windows.Media.VisualTreeHelper.GetDpi(rc).DpiScaleX; } catch { }
+                        if (scale < 0.5) scale = 1.0;
+                        w = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea.Width / scale;
+                    }
+                    catch { }
+                }
+                if (double.IsNaN(w) || w < 400) w = 1280;
+                return Math.Max(400, (w - 40) * 0.94);
             }
-            catch (Exception e) { Log.Write("Ribbon failed: " + e.Message); return false; }
+            catch { return 1280; }
         }
 
+        /// <summary>The B+ panels, packed onto as many tabs as the ribbon width needs. Labels are never hidden and panels never collapse.</summary>
+        static List<RibbonTab> MakeTabs()
+        {
+            var panels = RibbonLayout.Create(Ar.T);
+            var widths = new List<double>();
+            foreach (var panel in panels) widths.Add(MeasurePanel(panel));
+            var counts = RibbonLayout.PackTabs(widths, AvailableWidth());
+            var tabs = new List<RibbonTab>();
+            int at = 0;
+            for (int i = 0; i < counts.Length; i++)
+            {
+                var tab = new RibbonTab { Title = i == 0 ? TabTitle : TabTitle + " " + (i + 1), Id = i == 0 ? TabId : TabId + "_" + (i + 1) };
+                for (int k = 0; k < counts[i]; k++) tab.Panels.Add(MakePanel(panels[at + k]));
+                tabs.Add(tab); at += counts[i];
+            }
+            return tabs;
+        }
+
+        static RibbonPanel MakePanel(RibbonLayout.Panel panel)
+        {
+            var src = new RibbonPanelSource { Title = panel.Title };
+            if (panel.Large) src.Items.Add(Button(panel.Buttons[0], true));
+            else AddStack(src, panel.Buttons);
+            var view = new RibbonPanel { Source = src };
+            // Text hiding and collapsing the entire panel are different host decisions.
+            view.ResizeStyle |= RibbonResizeStyles.NeverHideText | RibbonResizeStyles.NeverCollapsePanel;
+            return view;
+        }
+
+        static System.Windows.Media.FormattedText Label(string label)
+        {
+            var font = new System.Windows.Media.Typeface(System.Windows.SystemFonts.MessageFontFamily,
+                System.Windows.FontStyles.Normal, System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal);
+            var flow = Ar.On ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
+            var rc = ComponentManager.Ribbon;
+            var dpi = rc == null ? 1.0 : System.Windows.Media.VisualTreeHelper.GetDpi(rc).PixelsPerDip;
+            return new System.Windows.Media.FormattedText(label, System.Globalization.CultureInfo.CurrentUICulture, flow, font,
+                System.Windows.SystemFonts.MessageFontSize, System.Windows.Media.Brushes.Black, dpi);
+        }
+
+        /// <summary>Rough width of one panel: its stacks plus the panel's own insets.</summary>
+        static double MeasurePanel(RibbonLayout.Panel panel)
+        {
+            double w = 0;
+            if (panel.Large) w = Label(panel.Buttons[0].Label).Width + 34;
+            else foreach (var c in StackWidths(panel.Buttons)) w += c;
+            return Math.Max(64, w) + 14;
+        }
+
+        /// <summary>Width of each column of small buttons: the longest label in that column plus icon, gap and insets.</summary>
+        static double[] StackWidths(RibbonLayout.Button[] buttons)
+        {
+            const int rows = RibbonLayout.Rows;
+            var widths = new double[(buttons.Length + rows - 1) / rows];
+            for (int i = 0; i < buttons.Length; i++)
+                widths[i / rows] = Math.Max(widths[i / rows], RibbonLayout.StackWidth(Label(buttons[i].Label).Width));
+            return widths;
+        }
 
         static RibbonButton Button(RibbonLayout.Button b, bool large)
         {
@@ -99,19 +162,7 @@ namespace BPlus.LiveMap
         {
             const int rows = RibbonLayout.Rows;
             var rp = new RibbonRowPanel { SubPanelResizeStyle = RibbonRowPanelResizeStyle.NeverHideText };
-            var widths = new double[(buttons.Length + rows - 1) / rows];
-            var font = new System.Windows.Media.Typeface(System.Windows.SystemFonts.MessageFontFamily,
-                System.Windows.FontStyles.Normal, System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal);
-            var locale = System.Globalization.CultureInfo.CurrentUICulture;
-            var flow = Ar.On ? System.Windows.FlowDirection.RightToLeft : System.Windows.FlowDirection.LeftToRight;
-            var rc = ComponentManager.Ribbon;
-            var dpi = rc == null ? 1.0 : System.Windows.Media.VisualTreeHelper.GetDpi(rc).PixelsPerDip;
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                var text = new System.Windows.Media.FormattedText(buttons[i].Label, locale, flow, font,
-                    System.Windows.SystemFonts.MessageFontSize, System.Windows.Media.Brushes.Black, dpi);
-                widths[i / rows] = Math.Max(widths[i / rows], RibbonLayout.StackWidth(text.Width));
-            }
+            var widths = StackWidths(buttons);
             for (int r = 0; r < Math.Min(rows, buttons.Length); r++)
             {
                 if (r > 0) rp.Items.Add(new RibbonRowBreak());
@@ -123,6 +174,28 @@ namespace BPlus.LiveMap
                 }
             }
             src.Items.Add(rp);
+        }
+
+        static bool TryBuild()
+        {
+            try
+            {
+                var rc = ComponentManager.Ribbon; if (rc == null) return false;
+                double laidOut = rc.ActualWidth;
+                if ((double.IsNaN(laidOut) || laidOut < 400) && _widthTries < 12) { _widthTries++; return false; }   // let the ribbon lay out before measuring it
+                var tabs = MakeTabs(); _expectedTabs = tabs.Count;
+                bool added = false;
+                foreach (var tab in tabs)
+                {
+                    bool exists = false;
+                    foreach (var t in rc.Tabs) if (t.Id == tab.Id) { exists = true; break; }
+                    if (exists) continue;
+                    rc.Tabs.Add(tab); added = true;
+                }
+                if (added) Log.Write("Ribbon: " + tabs.Count + " B+ tab(s) added, labels kept visible.");
+                return true;
+            }
+            catch (Exception e) { Log.Write("Ribbon failed: " + e.Message); return false; }
         }
 
         sealed class Cmd : System.Windows.Input.ICommand
