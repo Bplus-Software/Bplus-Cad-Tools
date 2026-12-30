@@ -260,7 +260,7 @@ namespace BPlus.LiveMap
         /// <summary>How much finer than the screen the first picture is drawn. One level is twice the screen's resolution in each
         /// direction, which keeps it sharp until the view is zoomed in to twice the scale it was drawn at; the cost is four times
         /// the tiles of a screen-resolution draw.</summary>
-        public const int DefaultBoost = 1;
+        public const int DefaultBoost = 1;   // kept for the draw floor; the zoom itself is now chosen by the budget
 
         public static void DrawOnce(int zoomBoost)
         {
@@ -312,8 +312,15 @@ namespace BPlus.LiveMap
             double groundH = Haversine(Mid2(vi.Corners[0], vi.Corners[1]), Mid2(vi.Corners[3], vi.Corners[2]), prov);
             double mpp = groundH / vi.ScreenH;
             int zoom = Mercator.ZoomFor(mpp, cLat, Client.MaxZoom);
-            if (zoomBoost > 0) zoom = Math.Min(Client.MaxZoom, zoom + zoomBoost);
-            int budget = zoomBoost >= 3 ? 150 : zoomBoost >= 1 ? 96 : 48;
+            int budget = zoomBoost >= 3 ? 150 : 96;
+            // As sharp as the data budget allows, up to the finest picture the source has: a small working view reaches the
+            // source's top zoom instead of stopping at the screen's resolution.
+            for (; ; )
+            {
+                if (zoom >= Client.MaxZoom) break;
+                if (TileCount(p.West, p.South, p.East, p.North, zoom + 1) > budget) break;
+                zoom++;
+            }
             p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, budget);
             p.Zoom = zoom;
             int gx0 = int.MaxValue, gy0 = int.MaxValue, gx1 = int.MinValue, gy1 = int.MinValue;
@@ -356,6 +363,19 @@ namespace BPlus.LiveMap
                 p.ImageV = up * hMax;
             }
             return p;
+        }
+
+        /// <summary>How many tiles a zoom level would need for this box, without building the list.</summary>
+        static int TileCount(double west, double south, double east, double north, int z)
+        {
+            try
+            {
+                int x0 = (int)Math.Floor(Mercator.TileXf(west, z)), x1 = (int)Math.Floor(Mercator.TileXf(east, z));
+                int y0 = (int)Math.Floor(Mercator.TileYf(north, z)), y1 = (int)Math.Floor(Mercator.TileYf(south, z));
+                long n = (long)(x1 - x0 + 1) * (y1 - y0 + 1);
+                return n > 100000 ? 100000 : (int)n;
+            }
+            catch { return int.MaxValue; }
         }
 
         static Point3d Mid(Point3d a, Point3d b) { return new Point3d((a.X + b.X) / 2, (a.Y + b.Y) / 2, 0); }
@@ -443,7 +463,7 @@ namespace BPlus.LiveMap
                 try
                 {
                     await Client.UpdateViewportAsync(plan.Kind, plan.Zoom, plan.South, plan.West, plan.North, plan.East, ct).ConfigureAwait(false);
-                    var sem = new SemaphoreSlim(6);
+                    var sem = new SemaphoreSlim(10);
                     var tasks = toFetch.Select(async t =>
                     {
                         await sem.WaitAsync(ct).ConfigureAwait(false);
