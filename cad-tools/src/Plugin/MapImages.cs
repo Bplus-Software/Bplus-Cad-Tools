@@ -725,7 +725,21 @@ namespace BPlus.LiveMap
         static ObjectId EnsureLayer(Database db, Transaction tr, string name, bool plottable)
         {
             var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            if (lt.Has(name)) return lt[name];
+            if (lt.Has(name))
+            {
+                var existing = lt[name];
+                if (plottable)
+                {
+                    // A saved map has to come out in the plot, even in a drawing where an older build left the layer non-plotting.
+                    try
+                    {
+                        var l = (LayerTableRecord)tr.GetObject(existing, OpenMode.ForRead);
+                        if (!l.IsPlottable) { l.UpgradeOpen(); l.IsPlottable = true; Log.Write("Layer " + name + " was set not to plot; it plots now, so saved maps print."); }
+                    }
+                    catch (Exception e) { Log.Write("Layer " + name + " plot flag: " + e.Message); }
+                }
+                return existing;
+            }
             lt.UpgradeOpen();
             var ltr = new LayerTableRecord { Name = name, Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 8) };
             try { ltr.IsPlottable = plottable; } catch { }
