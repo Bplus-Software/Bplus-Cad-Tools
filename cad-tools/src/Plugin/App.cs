@@ -165,6 +165,8 @@ namespace BPlus.LiveMap
 
         [CommandMethod("BPMAPSHARP")] public static void Sharp() { Guard("BPMAPSHARP", Engine.Sharpen); }
 
+        [CommandMethod("BPMAPRAISE")] public static void RaiseQuality() { Guard("BPMAPRAISE", () => Engine.RaiseQuality(Doc)); }
+
         [CommandMethod("BPMAPCROP")] public static void CropMap() { Guard("BPMAPCROP", () => Engine.CropMap(Doc)); }
 
         [CommandMethod("BPMAPCAPTURE")] public static void Capture() { Guard("BPMAPCAPTURE", () => Engine.Capture(Doc)); }

@@ -300,6 +300,59 @@ namespace BPlus.LiveMap
         /// <summary>Same area, finer pictures: the deliberate quality step. Only the tiles that are not already in hand are fetched.</summary>
         public static void Sharpen() { DrawOnce(3); }
 
+        /// <summary>Redraws one saved map at a finer zoom, in the same place. He selects the saved map and presses Raise quality.</summary>
+        public static void RaiseQuality(Document doc)
+        {
+            try
+            {
+                if (doc == null) doc = AcApp.DocumentManager.MdiActiveDocument;
+                if (doc == null) return;
+                var ed = doc.Editor;
+                ObjectId id = ObjectId.Null;
+                try { var sel = ed.SelectImplied(); if (sel.Status == PromptStatus.OK && sel.Value.Count == 1) id = sel.Value[0].ObjectId; } catch { }
+                if (id.IsNull)
+                {
+                    var r = ed.GetEntity(Ar.T("\nSelect the saved map to raise its quality: "));
+                    if (r.Status != PromptStatus.OK) return;
+                    id = r.ObjectId;
+                }
+                Point3d origin; Vector3d u, v; string why;
+                if (!MapImages.SavedMapExtent(doc, id, out origin, out u, out v, out why)) { Say(why ?? Ar.T("That is not a saved map."), true); return; }
+                var prov = ProviderFor(doc) ?? EnsureProvider(doc, true);
+                if (prov == null) { Say(Ar.T("This drawing has no coordinate system yet. Run BPGMAPCS to choose one."), true); return; }
+                var vi = new ViewInfo { Width = u.Length, Height = v.Length };
+                vi.Corners[0] = origin; vi.Corners[1] = origin + u; vi.Corners[2] = origin + u + v; vi.Corners[3] = origin + v;
+                vi.RightDir = u.GetNormal();
+                try { var s = (Point2d)AcApp.GetSystemVariable("SCREENSIZE"); vi.ScreenH = (int)Math.Max(200, s.Y); } catch { vi.ScreenH = 900; }
+                vi.Signature = "raise|" + id.Handle + "|" + origin.X.ToString("F3") + "," + origin.Y.ToString("F3");
+                Plan plan;
+                try { plan = MakePlan(prov, vi); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
+                Say(Ar.T("Redrawing that saved map at the finest zoom the data allowance allows..."), true);
+                Task.Run(async () =>
+                {
+                    Fetched f;
+                    try { f = await BuildImageAsync(plan, CancellationToken.None).ConfigureAwait(false); }
+                    catch (Exception e) { f = new Fetched { Error = e.Message }; }
+                    var got = f;
+                    _ui.Post(_ => FinishRaise(doc, plan, got, id), null);
+                });
+            }
+            catch (Exception e) { Say("Could not redraw that map: " + e.Message, true); }
+        }
+
+        static void FinishRaise(Document doc, Plan plan, Fetched f, ObjectId id)
+        {
+            try
+            {
+                if (f == null || f.Image == null) { Say(f != null && !string.IsNullOrEmpty(f.Error) ? f.Error : Ar.T("Nothing came back, so the saved map was not changed."), true); return; }
+                byte[] png = MapImages.EncodePng(new PreparedTile { Pixels = f.Image, Width = plan.ImageWidth, Height = plan.ImageHeight }, AttributionLine());
+                bool ok = MapImages.ReplaceSavedMap(doc, id, png, plan.ImageOrigin, plan.ImageU, plan.ImageV);
+                Say(ok ? Ar.T("That saved map is redrawn at zoom ") + plan.Zoom + Ar.T(" and put back in its place.") : (MapImages.LastProblem ?? Ar.T("The saved map could not be replaced.")), true);
+                try { doc.Editor.Regen(); doc.Editor.UpdateScreen(); } catch { }
+            }
+            catch (Exception e) { Say("Could not redraw that map: " + e.Message, true); }
+        }
+
         /// <summary>Cuts the map down to a part he picks, and asks what to do with the rest. The question is skipped when the
         /// choice is set in Settings.</summary>
         public static void CropMap(Document doc)

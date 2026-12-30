@@ -370,6 +370,101 @@ namespace BPlus.LiveMap
         public static int LastCaptureNumber;
         public static string LastCaptureFile;
 
+        /// <summary>The place of a saved map in the drawing, so it can be redrawn at a finer zoom without moving it.</summary>
+        public static bool SavedMapExtent(Document doc, ObjectId id, out Point3d origin, out Vector3d u, out Vector3d v, out string why)
+        {
+            origin = Point3d.Origin; u = Vector3d.XAxis; v = Vector3d.YAxis; why = null;
+            try
+            {
+                if (doc == null || id.IsNull) { why = Ar.T("Select a saved map first, then run Raise quality again."); return false; }
+                using (var tr = doc.Database.TransactionManager.StartTransaction())
+                {
+                    var img = tr.GetObject(id, OpenMode.ForRead, false) as RasterImage;
+                    if (img == null) { why = Ar.T("That is not a map picture."); tr.Commit(); return false; }
+                    var lt = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
+                    bool live = lt.Has(LayerName) && img.LayerId == lt[LayerName];
+                    bool saved = lt.Has(CaptureLayerName) && img.LayerId == lt[CaptureLayerName];
+                    tr.Commit();
+                    if (live) { why = Ar.T("That is the live map. Use Sharper for it: Raise quality works on a saved map."); return false; }
+                    if (!saved) { why = Ar.T("That picture is not one of the saved maps. Select a saved map and try again."); return false; }
+                    var o = img.Orientation;
+                    origin = o.Origin; u = o.Xaxis; v = o.Yaxis;
+                    return u.Length > 0 && v.Length > 0;
+                }
+            }
+            catch (Exception e) { why = Ar.T("That saved map could not be read: ") + e.Message; return false; }
+        }
+
+        /// <summary>Puts a finer picture in place of a saved map, in the same place, and keeps its number.</summary>
+        public static bool ReplaceSavedMap(Document doc, ObjectId id, byte[] png, Point3d origin, Vector3d u, Vector3d v)
+        {
+            try
+            {
+                if (doc == null || png == null) return false;
+                var db = doc.Database;
+                string folder = MapFolder(doc);
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+                string name = null, old = null;
+                using (Lock(doc))
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var img = tr.GetObject(id, OpenMode.ForRead, false) as RasterImage;
+                    if (img == null) { LastProblem = Ar.T("That saved map is not in the drawing any more."); tr.Commit(); return false; }
+                    var def = tr.GetObject(img.ImageDefId, OpenMode.ForRead, false) as RasterImageDef;
+                    string src = def == null ? null : def.SourceFileName;
+                    string number = "01";
+                    if (!string.IsNullOrEmpty(src))
+                    {
+                        var baseName = Path.GetFileNameWithoutExtension(src);
+                        if (baseName.StartsWith("capture-", StringComparison.OrdinalIgnoreCase) && baseName.Length >= 10) number = baseName.Substring(8, 2);
+                    }
+                    name = "capture-" + number + "-" + stamp + ".png";
+                    old = src;
+                    tr.Commit();
+                }
+                string file = Path.Combine(folder, name);
+                File.WriteAllBytes(file, png);
+                string relative = Path.Combine(MapFolderName, name);
+                using (Lock(doc))
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var img = (RasterImage)tr.GetObject(id, OpenMode.ForWrite);
+                    var def = (RasterImageDef)tr.GetObject(img.ImageDefId, OpenMode.ForWrite);
+                    try { def.Unload(true); } catch { }
+                    def.SourceFileName = relative;
+                    try { def.Load(); } catch (Exception e) { Log.Write("Finer saved map load (relative): " + e.Message); }
+                    bool loaded = false; try { loaded = def.IsLoaded; } catch { }
+                    if (!loaded) { def.SourceFileName = file; try { def.Load(); } catch (Exception e) { Log.Write("Finer saved map load (full path): " + e.Message); } }
+                    img.Orientation = new CoordinateSystem3d(origin, u, v);
+                    img.ImageDefId = def.ObjectId;
+                    img.ShowImage = true;
+                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+                    if (!SendToBack(tr, btr, id))
+                    {
+                        LastProblem = Ar.T("The finer map could not be put behind the drawing, so the old one was kept and your work is not covered.");
+                        tr.Commit();
+                        try { File.Delete(file); } catch { }
+                        return false;
+                    }
+                    try { img.RecordGraphicsModified(true); } catch { }
+                    tr.Commit();
+                }
+                // The older, coarser file of the same saved map is no longer needed.
+                try
+                {
+                    if (!string.IsNullOrEmpty(old))
+                    {
+                        string oldAbs = Path.IsPathRooted(old) ? old : Path.Combine(folder, Path.GetFileName(old));
+                        if (!string.Equals(oldAbs, file, StringComparison.OrdinalIgnoreCase) && File.Exists(oldAbs)) File.Delete(oldAbs);
+                    }
+                }
+                catch { }
+                return true;
+            }
+            catch (Exception e) { Log.Write("Raising a saved map failed: " + e.GetType().Name + ": " + e.Message); LastProblem = e.Message; return false; }
+        }
+
         /// <summary>Cuts the live map picture down to the part inside the picked window. The rest is kept as a numbered saved
         /// map when asked, so cutting never loses the picture he already had.</summary>
         public static bool Crop(Document doc, Point3d a, Point3d b, bool keepRest, string attribution)
