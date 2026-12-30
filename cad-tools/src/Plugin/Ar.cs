@@ -977,6 +977,8 @@ namespace BPlus.LiveMap
             ["Interval must be a number above 0."] = "يجب أن يكون الفاصل رقمًا أكبر من صفر.",["Index every N: a whole number from 1 to 100."] = "خط رئيسي كل N: عدد صحيح من 1 إلى 100.",
             ["Label text height must be above 0 and at most 50."] = "يجب أن يكون ارتفاع نص المناسيب أكبر من صفر ولا يزيد على 50.",["Longest triangle side: a number, 0 or more."] = "أطول ضلع مثلث: رقم لا يقل عن صفر.",
             ["Capture"] = "كبتشر",["Sharper"] = "أوضح",["Draw the same area with finer pictures. Only the tiles you do not have yet are downloaded"] = "يرسم نفس المنطقة بصور أدق. ينزّل بس اللي مش عندك",
+            ["The map is on. Press to hide it: it stays in the drawing, so showing it again costs no data."] = "الخريطة شغالة. اضغط تخفيها: بتفضل في اللوحة، فإظهارها تاني مش بينزّل حاجة.",
+            ["The map is off. Press to show it again: nothing is downloaded if it is already in the drawing."] = "الخريطة مقفولة. اضغط تظهرها: مش بينزل حاجة لو هي أصلاً في اللوحة.",
             ["The map has used its monthly data allowance ("] = "الخريطة استهلكت حد البيانات الشهري (",["Fix the map view in the drawing: it opens without internet and it plots"] = "تثبيت شكل الخريطة في اللوحة: تفتح من غير نت وتطلع في الطباعة",
             ["Capturing the map view..."] = "جاري تثبيت شكل الخريطة...",
             ["The map view is now in the drawing: it opens without internet and it plots. Turn the live map off to see it on its own."] = "شكل الخريطة بقى جوه اللوحة: بتفتح من غير نت وبتطلع في الطباعة. اقفل الخريطة الحية عشان تشوفه لوحده.",

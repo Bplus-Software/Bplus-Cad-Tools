@@ -150,17 +150,29 @@ namespace BPlus.LiveMap
         public static void ForgetProvider(Document doc) { Providers.Remove(doc.Database); _renderedSig = ""; }
         public static void SetProvider(Document doc, CsProvider p) { Providers[doc.Database] = p; _renderedSig = ""; }
 
+        /// <summary>Raised when the map is turned on or off, so the ribbon's map box can show which it is.</summary>
+        public static event Action<bool> OnChanged;
+
         public static void SetOn(bool on)
         {
             On = on; Config.Enabled = on;
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
             if (!on)
             {
                 if (_current != null && _current.Cts != null) _current.Cts.Cancel();
                 RemoveTransient();
                 ClearTileTest();
-                try { MapImages.Hide(AcApp.DocumentManager.MdiActiveDocument); } catch { }
+                // The picture stays in the drawing, only hidden: showing it again costs nothing and it does not move.
+                try { if (!MapImages.SetVisible(doc, false)) MapImages.Hide(doc); } catch { }
             }
-            else { _renderedSig = ""; _sig = ""; _transientTries = 0; _errShown = false; DrawOnce(); }
+            else
+            {
+                _renderedSig = ""; _sig = ""; _transientTries = 0; _errShown = false;
+                bool had = false;
+                try { had = MapImages.SetVisible(doc, true); } catch { }
+                if (!had) DrawOnce();
+            }
+            try { var h = OnChanged; if (h != null) h(on); } catch { }
         }
 
         // Picture memory is handed to AutoCAD as a raw pointer. It is freed one update later, never in the same call that replaces or erases it.
@@ -239,18 +251,23 @@ namespace BPlus.LiveMap
 
         /// <summary>Draws the map once for the view as it is now. There is no automatic redraw: the map is a picture that stays
         /// where it was drawn until it is asked for again, so nothing can stack up while panning or zooming.</summary>
-        public static void DrawOnce() { DrawOnce(0); }
+        public static void DrawOnce() { DrawOnce(DefaultBoost); }
 
         /// <summary>Draws the map for the view as it is now and leaves it in the drawing. Nothing redraws it afterwards: panning
         /// and zooming move the picture with the drawing and cost no data. "Sharper" draws the same area finer, on purpose.</summary>
         static DateTime _lastDrawAt = DateTime.MinValue;
+
+        /// <summary>How much finer than the screen the first picture is drawn. One level is twice the screen's resolution in each
+        /// direction, which keeps it sharp until the view is zoomed in to twice the scale it was drawn at; the cost is four times
+        /// the tiles of a screen-resolution draw.</summary>
+        public const int DefaultBoost = 1;
 
         public static void DrawOnce(int zoomBoost)
         {
             if (_busy) return;
             // A hard floor between two draws: no code path, and no drift in the view values, can turn the map into a loop that
             // keeps fetching. One draw per second and a half at most, and only when someone asked for one.
-            if ((DateTime.Now - _lastDrawAt).TotalMilliseconds < 1500 && zoomBoost == 0) return;
+            if ((DateTime.Now - _lastDrawAt).TotalMilliseconds < 1500 && zoomBoost <= DefaultBoost) return;
             _lastDrawAt = DateTime.Now;
             try
             {
@@ -266,7 +283,7 @@ namespace BPlus.LiveMap
         }
 
         /// <summary>Same area, finer pictures: the deliberate quality step. Only the tiles that are not already in hand are fetched.</summary>
-        public static void Sharpen() { DrawOnce(2); }
+        public static void Sharpen() { DrawOnce(3); }
 
         /// <summary>Draws the map again for the current view. Used by BPGMAPREFRESH and after a save.</summary>
         public static void RefreshNow()
@@ -296,7 +313,8 @@ namespace BPlus.LiveMap
             double mpp = groundH / vi.ScreenH;
             int zoom = Mercator.ZoomFor(mpp, cLat, Client.MaxZoom);
             if (zoomBoost > 0) zoom = Math.Min(Client.MaxZoom, zoom + zoomBoost);
-            p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, zoomBoost > 0 ? 200 : 48);
+            int budget = zoomBoost >= 3 ? 150 : zoomBoost >= 1 ? 96 : 48;
+            p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, budget);
             p.Zoom = zoom;
             int gx0 = int.MaxValue, gy0 = int.MaxValue, gx1 = int.MinValue, gy1 = int.MinValue;
             double ux0 = double.MaxValue, uy0 = double.MaxValue, ux1 = double.MinValue, uy1 = double.MinValue;

@@ -251,6 +251,59 @@ namespace BPlus.LiveMap
             catch (Exception e) { Log.Write("Map picture failed (" + (file ?? "?") + "): " + e.GetType().Name + ": " + e.Message); return false; }
         }
 
+        /// <summary>True when this drawing already holds a map picture, shown or hidden.</summary>
+        public static bool HasPicture(Document doc)
+        {
+            try
+            {
+                if (doc == null) return false;
+                ObjectId id;
+                if (_mapEntity.TryGetValue(doc.Database, out id) && !id.IsNull)
+                {
+                    using (var tr = doc.Database.TransactionManager.StartTransaction())
+                    {
+                        var img = tr.GetObject(id, OpenMode.ForRead, false) as RasterImage;
+                        tr.Commit();
+                        if (img != null) return true;
+                    }
+                }
+                return CountIn(doc) > 0;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Shows or hides the map picture that is already in the drawing. Nothing is downloaded and nothing is erased,
+        /// so turning the map off and on again costs no data and does not move the picture.</summary>
+        public static bool SetVisible(Document doc, bool visible)
+        {
+            try
+            {
+                if (doc == null) return false;
+                using (Lock(doc))
+                using (var tr = doc.Database.TransactionManager.StartTransaction())
+                {
+                    var lt = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
+                    if (!lt.Has(LayerName)) return false;
+                    ObjectId layerId = lt[LayerName];
+                    var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                    int n = 0;
+                    foreach (ObjectId id in btr)
+                    {
+                        var img = tr.GetObject(id, OpenMode.ForRead, false) as RasterImage;
+                        if (img == null || img.LayerId != layerId) continue;
+                        var w = (RasterImage)tr.GetObject(id, OpenMode.ForWrite);
+                        w.ShowImage = visible;
+                        try { w.RecordGraphicsModified(true); } catch { }
+                        n++;
+                    }
+                    tr.Commit();
+                    return n > 0;
+                }
+            }
+            catch (Exception e) { Log.Write("Map picture could not be " + (visible ? "shown" : "hidden") + ": " + e.Message); return false; }
+        }
+
         /// <summary>Erases any other map picture on the layer, so one drawing can never show two map views at once.</summary>
         static void PurgeOthers(Document doc, ObjectId keep)
         {

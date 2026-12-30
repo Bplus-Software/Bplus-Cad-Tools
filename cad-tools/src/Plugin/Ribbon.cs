@@ -23,6 +23,7 @@ namespace BPlus.LiveMap
                 _wsHooked = true;
                 try { AcApp.SystemVariableChanged += (s, e) => { if (string.Equals(e.Name, "WSCURRENT", StringComparison.OrdinalIgnoreCase)) _last = DateTime.MinValue; }; } catch { }
                 AcApp.Idle += OnWatch;
+                try { Engine.OnChanged += SyncMapToggle; } catch { }
             }
             if (TryBuild()) return;
             if (_hooked) return; _hooked = true;
@@ -150,6 +151,39 @@ namespace BPlus.LiveMap
             return widths;
         }
 
+        static RibbonToggleButton _mapToggle;
+
+        /// <summary>The map button is a box that shows its own state: pressed and bright when the map is on, flat and dim when
+        /// it is off. One press shows or hides the map that is already in the drawing.</summary>
+        static RibbonButton MapToggle(RibbonLayout.Button b)
+        {
+            var t = new RibbonToggleButton
+            {
+                Text = b.Label, ShowText = true, ShowImage = true,
+                Size = RibbonItemSize.Standard, Orientation = System.Windows.Controls.Orientation.Horizontal,
+                Image = Icon(16, Engine.On ? "map" : "mapdim"), LargeImage = Icon(32, Engine.On ? "map" : "mapdim"),
+                CommandHandler = new Cmd(b.Command), CommandParameter = b.Command, ToolTip = b.Tip,
+                IsChecked = Engine.On
+            };
+            _mapToggle = t;
+            SyncMapToggle(Engine.On);
+            return t;
+        }
+
+        static void SyncMapToggle(bool on)
+        {
+            var t = _mapToggle;
+            if (t == null) return;
+            try
+            {
+                t.IsChecked = on;
+                t.Image = Icon(16, on ? "map" : "mapdim");
+                t.LargeImage = Icon(32, on ? "map" : "mapdim");
+                t.ToolTip = on ? Ar.T("The map is on. Press to hide it: it stays in the drawing, so showing it again costs no data.") : Ar.T("The map is off. Press to show it again: nothing is downloaded if it is already in the drawing.");
+            }
+            catch (Exception e) { Log.Write("Map button: " + e.Message); }
+        }
+
         static RibbonButton Button(RibbonLayout.Button b, bool large)
         {
             return new RibbonButton
@@ -172,7 +206,7 @@ namespace BPlus.LiveMap
                 if (r > 0) rp.Items.Add(new RibbonRowBreak());
                 for (int i = r; i < buttons.Length; i += rows)
                 {
-                    var button = Button(buttons[i], false);
+                    var button = buttons[i].Command.Trim() == "BPGMAP" ? MapToggle(buttons[i]) : Button(buttons[i], false);
                     button.Width = widths[i / rows];
                     rp.Items.Add(button);
                 }
@@ -303,6 +337,14 @@ namespace BPlus.LiveMap
                 {
                     var pts = new[] { new PointF(4 * s, 8 * s), new PointF(12 * s, 5 * s), new PointF(20 * s, 8 * s), new PointF(28 * s, 5 * s), new PointF(28 * s, 24 * s), new PointF(20 * s, 27 * s), new PointF(12 * s, 24 * s), new PointF(4 * s, 27 * s) };
                     g.DrawPolygon(white, pts); g.DrawLine(white, 12 * s, 5 * s, 12 * s, 24 * s); g.DrawLine(white, 20 * s, 8 * s, 20 * s, 27 * s);
+                }
+                else if (kind == "mapdim")
+                {
+                    using (var dimPen = new Pen(Color.FromArgb(120, Stroke().R, Stroke().G, Stroke().B), 2f * s))
+                    {
+                        var pts = new[] { new PointF(4 * s, 8 * s), new PointF(12 * s, 5 * s), new PointF(20 * s, 8 * s), new PointF(28 * s, 5 * s), new PointF(28 * s, 24 * s), new PointF(20 * s, 27 * s), new PointF(12 * s, 24 * s), new PointF(4 * s, 27 * s) };
+                        g.DrawPolygon(dimPen, pts); g.DrawLine(dimPen, 12 * s, 5 * s, 12 * s, 24 * s); g.DrawLine(dimPen, 20 * s, 8 * s, 20 * s, 27 * s);
+                    }
                 }
                 else if (kind == "mapsrc")
                 {
