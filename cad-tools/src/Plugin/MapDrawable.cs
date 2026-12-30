@@ -10,15 +10,21 @@ using Autodesk.AutoCAD.GraphicsInterface;
 
 namespace BPlus.LiveMap
 {
+    /// <summary>A tile decoded into the exact bytes AutoCAD is handed, with no graphics object yet: this part can run on a
+    /// background thread, so a redraw never freezes the drawing while a JPEG is decoded.</summary>
+    sealed class PreparedTile
+    {
+        public byte[] Pixels; public int Width, Height;
+    }
+
     /// <summary>One decoded tile placed in drawing coordinates. Owns its unmanaged pixel buffer.</summary>
     sealed class PlacedTile : IDisposable
     {
         public ImageBGRA32 Image; public Point3d Origin; public Vector3d U, V; IntPtr _buf;
-        public static PlacedTile From(byte[] encoded, Point3d origin, Vector3d u, Vector3d v, int opacityPercent, bool flipRows)
-        { return From(encoded, null, origin, u, v, opacityPercent, flipRows); }
 
-        /// <summary>An overlay (Esri's labels over imagery) is drawn on top of the tile before it is handed to AutoCAD.</summary>
-        public static PlacedTile From(byte[] encoded, byte[] overlay, Point3d origin, Vector3d u, Vector3d v, int opacityPercent, bool flipRows)
+        /// <summary>Decodes the tile (and draws the labels overlay on it when there is one) into BGRA bytes.
+        /// Safe on any thread: no AutoCAD graphics object is created here.</summary>
+        public static PreparedTile Prepare(byte[] encoded, byte[] overlay, int opacityPercent, bool flipRows)
         {
             using (var ms = new MemoryStream(encoded))
             using (var src = new Bitmap(ms))
@@ -30,8 +36,7 @@ namespace BPlus.LiveMap
                 }
                 var bmp = overlay == null ? src : composed;
                 int w = bmp.Width, h = bmp.Height;
-                var rect = new Rectangle(0, 0, w, h);
-                var data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
                 byte[] pixels = new byte[w * h * 4];
                 try
                 {
@@ -43,13 +48,31 @@ namespace BPlus.LiveMap
                     }
                 }
                 finally { bmp.UnlockBits(data); }
-                byte[] prepared = Core.TilePixels.Prepare(pixels, w, h, opacityPercent, flipRows);
-                IntPtr buf = Marshal.AllocHGlobal(prepared.Length);
-                Marshal.Copy(prepared, 0, buf, prepared.Length);
-                return new PlacedTile { Image = new ImageBGRA32((uint)w, (uint)h, buf), Origin = origin, U = u, V = v, _buf = buf };
+                return new PreparedTile { Pixels = Core.TilePixels.Prepare(pixels, w, h, opacityPercent, flipRows), Width = w, Height = h };
             }
         }
-        public void Dispose() { if (_buf != IntPtr.Zero) { Marshal.FreeHGlobal(_buf); _buf = IntPtr.Zero; } }
+
+        /// <summary>Hands prepared pixels to AutoCAD. Must run on the drawing's own thread.</summary>
+        public static PlacedTile FromPrepared(PreparedTile tile, Point3d origin, Vector3d u, Vector3d v)
+        {
+            IntPtr buf = Marshal.AllocHGlobal(tile.Pixels.Length);
+            Marshal.Copy(tile.Pixels, 0, buf, tile.Pixels.Length);
+            return new PlacedTile { Image = new ImageBGRA32((uint)tile.Width, (uint)tile.Height, buf), Origin = origin, U = u, V = v, _buf = buf };
+        }
+
+        public static PlacedTile From(byte[] encoded, Point3d origin, Vector3d u, Vector3d v, int opacityPercent, bool flipRows)
+        { return From(encoded, null, origin, u, v, opacityPercent, flipRows); }
+
+        public static PlacedTile From(byte[] encoded, byte[] overlay, Point3d origin, Vector3d u, Vector3d v, int opacityPercent, bool flipRows)
+        {
+            return FromPrepared(Prepare(encoded, overlay, opacityPercent, flipRows), origin, u, v);
+        }
+
+        public void Dispose()
+        {
+            if (Image != null) { try { Image.Dispose(); } catch { } Image = null; }
+            if (_buf != IntPtr.Zero) { Marshal.FreeHGlobal(_buf); _buf = IntPtr.Zero; }
+        }
     }
 
     /// <summary>Temporary graphic (never stored in the drawing): tiles plus the Google attribution text.</summary>

@@ -51,6 +51,22 @@ namespace BPlus.LiveMap
             return path;
         }
 
+        /// <summary>Turns prepared pixels back into a PNG file body, for the fallback path that writes images to disk.</summary>
+        public static byte[] EncodePng(PreparedTile tile)
+        {
+            try
+            {
+                using (var bmp = new Bitmap(tile.Width, tile.Height, PixelFormat.Format32bppArgb))
+                {
+                    var data = bmp.LockBits(new Rectangle(0, 0, tile.Width, tile.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                    try { System.Runtime.InteropServices.Marshal.Copy(tile.Pixels, 0, data.Scan0, tile.Pixels.Length); }
+                    finally { bmp.UnlockBits(data); }
+                    using (var ms = new MemoryStream()) { bmp.Save(ms, ImageFormat.Png); return ms.ToArray(); }
+                }
+            }
+            catch (Exception e) { Log.Write("Tile could not be re-encoded: " + e.Message); return null; }
+        }
+
         /// <summary>Erases every image this add-in placed. Safe to call when there is nothing there.</summary>
         public static void Hide(Document doc)
         {

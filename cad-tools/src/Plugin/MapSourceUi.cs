@@ -36,6 +36,14 @@ namespace BPlus.LiveMap
                 var steps = Theme.Lbl(Ar.T("1. Sign up free at location.arcgis.com, then in the portal: New item > Developer credentials > API key credentials.\n2. Choose Public application, tick both Basemaps privileges (Static basemap tiles and Basemap styles service), set the expiry to a year, and copy the key (Esri shows it once).\n3. Paste it above, press Test, then Show the map now."), 16, y, 620, true);
                 steps.Height = 104; f.Controls.Add(steps);
 
+                var flip = new CheckBox
+                {
+                    Left = 16, Top = 296, Width = 628, Height = 24,
+                    Text = Ar.T("Flip the image rows (tick this if the map looks upside down)"),
+                    ForeColor = Theme.Text, BackColor = Color.Transparent, Checked = Config.FlipRows
+                };
+                f.Controls.Add(flip);
+
                 var terms = new CheckBox
                 {
                     Left = 16, Top = 330, Width = 628, Height = 46,
@@ -58,6 +66,7 @@ namespace BPlus.LiveMap
                     Config.MapProvider = "esri";
                     Config.Kind = kind.SelectedIndex == 1 ? MapKind.Roadmap : kind.SelectedIndex == 2 ? MapKind.Hybrid : MapKind.Satellite;
                     Config.TermsAccepted = true;
+                    Config.FlipRows = flip.Checked;
                     Engine.ResetSource();
                     return null;
                 };

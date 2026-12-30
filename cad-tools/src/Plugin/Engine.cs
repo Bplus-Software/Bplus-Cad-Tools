@@ -271,11 +271,21 @@ namespace BPlus.LiveMap
                 }
                 catch (OperationCanceledException) { _ui.Post(_ => { _busy = false; }, null); return; }
                 catch (Exception e) { err = e.Message; }
-                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(plan, got, overlays, err); }, null);
+
+                // Decode here, on this background thread: the drawing thread only hands finished pixels to AutoCAD.
+                var prepared = new Dictionary<TileId, PreparedTile>();
+                foreach (var pair in got)
+                {
+                    if (ct.IsCancellationRequested) return;
+                    byte[] overlay; overlays.TryGetValue(pair.Key, out overlay);
+                    try { prepared[pair.Key] = PlacedTile.Prepare(pair.Value, overlay, plan.Opacity, plan.Flip); }
+                    catch (Exception e) { Log.Write("Tile " + pair.Key + " could not be decoded: " + e.Message); }
+                }
+                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(plan, prepared, err); }, null);
             });
         }
 
-        static void Apply(Plan plan, Dictionary<TileId, byte[]> got, Dictionary<TileId, byte[]> overlays, string err)
+        static void Apply(Plan plan, Dictionary<TileId, PreparedTile> got, string err)
         {
             if (!On) return;
             if (err != null && got.Count == 0) { LastError = err; Say(err, true); ShowErrorOnce(err); return; }
@@ -290,11 +300,10 @@ namespace BPlus.LiveMap
                 var fresh = new List<PlacedTile>();
                 foreach (var t in plan.Tiles)
                 {
-                    byte[] data; if (!got.TryGetValue(t, out data)) continue;
+                    PreparedTile data; if (!got.TryGetValue(t, out data) || data == null || data.Pixels == null || data.Pixels.Length == 0) continue;
                     var pl = plan.Place[t];
-                    byte[] overlay; overlays.TryGetValue(t, out overlay);
-                    try { fresh.Add(PlacedTile.From(data, overlay, pl.Item1, pl.Item2, pl.Item3, plan.Opacity, plan.Flip)); }
-                    catch (Exception e) { Log.Write("Tile " + t + " could not be decoded: " + e.Message); }
+                    try { fresh.Add(PlacedTile.FromPrepared(data, pl.Item1, pl.Item2, pl.Item3)); }
+                    catch (Exception e) { Log.Write("Tile " + t + " could not be handed to AutoCAD: " + e.Message); }
                 }
                 _drawable.Tiles = fresh;
                 var vi = plan.View;
@@ -325,7 +334,9 @@ namespace BPlus.LiveMap
                 if (_useImages)
                 {
                     var idoc = AcApp.DocumentManager.MdiActiveDocument;
-                    bool ok = MapImages.Show(idoc, plan, got, overlays);
+                    var raw = new Dictionary<TileId, byte[]>();
+                    foreach (var pair in got) raw[pair.Key] = MapImages.EncodePng(pair.Value);
+                    bool ok = MapImages.Show(idoc, plan, raw, new Dictionary<TileId, byte[]>());
                     if (!ok) { Say(Ar.T("Could not draw the map: the drawing window refused both the map graphics and the temporary images."), true); ShowErrorOnce(Ar.T("Could not draw the map in this window.")); }
                     else if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn as temporary images on layer BPLUS_LIVEMAP: they do not plot, and they are removed when the map is turned off."), true); }
                     FreeLater(old);
@@ -337,6 +348,40 @@ namespace BPlus.LiveMap
                 var dd = AcApp.DocumentManager.MdiActiveDocument; if (dd != null) dd.Editor.UpdateScreen();
             }
             catch (Exception e) { Log.Write("Apply: " + e); Say("Could not draw the map: " + e.Message, true); }
+        }
+
+        /// <summary>Draws exactly one Esri tile at the centre of the view. One tile either looks like a map or it does not, which
+        /// separates "the pixels are wrong" from "many tiles are placed wrong" without guessing.</summary>
+        public static void ShowTileTest(Document doc)
+        {
+            string problem; var vi = ReadView(doc, out problem);
+            if (vi == null) { Say(problem ?? "No view.", true); return; }
+            Task.Run(async () =>
+            {
+                try
+                {
+                    var r = await Client.GetTileAsync(Config.Kind, new TileId(12, 2579, 1757), CancellationToken.None).ConfigureAwait(false);
+                    if (r.Data == null) { _ui.Post(_ => Say(r.Error ?? "Esri returned no tile.", true), null); return; }
+                    var prepared = PlacedTile.Prepare(r.Data, r.Overlay, 100, Config.FlipRows);
+                    _ui.Post(_ =>
+                    {
+                        try
+                        {
+                            double size = Math.Min(vi.Width, vi.Height) * 0.6;
+                            var centre = new Point3d((vi.Corners[0].X + vi.Corners[2].X) / 2, (vi.Corners[0].Y + vi.Corners[2].Y) / 2, 0);
+                            var up = new Vector3d(-vi.RightDir.Y, vi.RightDir.X, 0);
+                            var origin = centre - vi.RightDir * (size / 2) - up * (size / 2);
+                            var dr = new MapDrawable();
+                            dr.Tiles.Add(PlacedTile.FromPrepared(prepared, origin, vi.RightDir * size, up * size));
+                            TransientManager.CurrentTransientManager.AddTransient(dr, TransientDrawingMode.Main, 128, new IntegerCollection());
+                            doc.Editor.UpdateScreen();
+                            Say(Ar.T("One Esri tile is drawn at the centre of the view. If it looks like a map, the tiles are fine and the fault is in how many tiles are placed; if it is striped or upside down, the pixels are the fault."), true);
+                        }
+                        catch (Exception e) { Say(Ar.T("The tile could not be drawn: ") + e.Message, true); }
+                    }, null);
+                }
+                catch (Exception e) { _ui.Post(_ => Say("Tile test failed: " + e.Message, true), null); }
+            });
         }
 
         /// <summary>Prints the numbers behind the current map: the view, the zoom, the tiles and the first tiles' placement.

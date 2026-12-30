@@ -161,6 +161,9 @@ namespace BPlus.LiveMap
             ["Could not draw the map: the drawing window refused both the map graphics and the temporary images."] = "مش قادر أرسم الخريطة: نافذة الرسم رفضت رسومات الخريطة والصور المؤقتة الاتنين.",
             ["Could not draw the map in this window."] = "مش قادر أرسم الخريطة في النافذة دي.",
             ["The test card is drawn as a temporary image because this window refused transient graphics. That is why the map could not show; the map now uses the same image route."] = "كارت الاختبار اترسم كصورة مؤقتة لأن النافذة رفضت الرسومات المؤقتة، وده سبب إن الخريطة مظهرتش. الخريطة بقت بتمشي على نفس الطريق.",
+            ["Flip the image rows (tick this if the map looks upside down)"] = "اقلب صفوف الصورة (علّم هنا لو الخريطة مقلوبة)",
+            ["One Esri tile is drawn at the centre of the view. If it looks like a map, the tiles are fine and the fault is in how many tiles are placed; if it is striped or upside down, the pixels are the fault."] = "اترسمت صورة Esri واحدة في نص الشاشة. لو شكلها خريطة يبقى الصور سليمة والغلط في ترتيب كذا صورة مع بعض؛ ولو فيها شرايط أو مقلوبة يبقى الغلط في الصورة نفسها.",
+            ["The tile could not be drawn: "] = "الصورة ماترسمتش: ",
             // ribbon: panels
             ["Points"] = "النقاط",["Quick design"] = "التصميم السريع",["Coordinates"] = "الإحداثيات",["Edit"] = "التحرير",["Measure"] = "القياس",["Quantities"] = "الكميات",["Output"] = "المخرجات",["Settings"] = "الإعدادات",
             ["Plot"] = "الطباعة",
