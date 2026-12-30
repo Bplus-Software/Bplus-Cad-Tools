@@ -303,10 +303,10 @@ namespace BPlus.LiveMap
         /// <summary>Draws the map again for the current view. Used by BPGMAPREFRESH and after a save. When a map is already in
         /// the drawing it asks whether to keep it first: kept maps are numbered and stay beside the drawing, so a new area never
         /// takes the place of the one before it.</summary>
-        public static void RefreshNow()
+        public static void RefreshNow(bool askKeep = false)
         {
             var doc = AcApp.DocumentManager.MdiActiveDocument;
-            if (doc != null && MapImages.HasPicture(doc))
+            if (askKeep && doc != null && MapImages.HasPicture(doc))
             {
                 var r = System.Windows.Forms.MessageBox.Show(
                     Ar.T("Keep the map that is in the drawing now?\n\nYes: keep it as a saved map beside the drawing and draw a new one.\nNo: delete it and draw a new one.\nCancel: do nothing."),

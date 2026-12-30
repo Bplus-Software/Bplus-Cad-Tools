@@ -126,7 +126,7 @@ namespace BPlus.LiveMap
             });
         }
 
-        [CommandMethod("BPGMAPREFRESH")] public static void Refresh() { Guard("BPGMAPREFRESH", Engine.RefreshNow); }
+        [CommandMethod("BPGMAPREFRESH")] public static void Refresh() { Guard("BPGMAPREFRESH", () => Engine.RefreshNow(true)); }
 
         [CommandMethod("BPGMAPCS")]
         public static void ChooseCs()
