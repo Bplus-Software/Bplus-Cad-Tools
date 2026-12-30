@@ -8,6 +8,7 @@ using System.Net.Http;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
 using BPlus.LiveMap.Core;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
@@ -101,7 +102,7 @@ namespace BPlus.LiveMap
         {
             UpdateInfo u;
             try { u = Task.Run(FetchAsync).GetAwaiter().GetResult(); Config.LastUpdateCheck = DateTime.UtcNow.ToString("o"); }
-            catch (Exception e) { Log.Write("Update check: " + e); MessageBox.Show("Could not check for updates (" + Short(e) + "). Check the internet connection.", "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            catch (Exception e) { Log.Write("Update check: " + e); MessageBox.Show(Ar.T("Could not check for updates (") + Short(e) + Ar.T("). Check the internet connection."), Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (u == null) { MessageBox.Show(Ar.T("No release was found on GitHub."), Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             if (!Updater.IsNewer(u, Current)) { MessageBox.Show(Ar.T("You have the newest version (") + Current + ").", Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             var r = MessageBox.Show(Ar.T("Version ") + u.Version + (u.Prerelease ? Ar.T(" (experimental pre-release)") : "") + Ar.T(" is available. You have ") + Current + Ar.T(".\n\nDownload it now? The installer's SHA-256 is checked against the release's SHA256SUMS.txt before it starts. You must close AutoCAD and Civil 3D to finish the update.\n\n") + u.Page, Ar.T("B+ CAD Tools update"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
@@ -117,13 +118,13 @@ namespace BPlus.LiveMap
                 string got; using (var fs = File.OpenRead(exe)) got = Updater.Sha256Hex(fs);
                 if (!string.Equals(got, want, StringComparison.OrdinalIgnoreCase)) { try { File.Delete(exe); } catch { } throw new InvalidOperationException("The downloaded file does not match its SHA-256. It was deleted."); }
             }
-            catch (Exception e) { Log.Write("Update download: " + e); MessageBox.Show("Update failed: " + Short(e), "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+            catch (Exception e) { Log.Write("Update download: " + e); MessageBox.Show(Ar.T("Update failed: ") + Short(e), Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
             Log.Write("Update " + u.Version + " downloaded and verified: " + exe);
             var go = MessageBox.Show(Ar.T("Version ") + u.Version + Ar.T(" is downloaded and its SHA-256 matches.\n\nInstall now? AutoCAD closes by itself and the installer finishes on its own, then offers to open AutoCAD again.\n\nWindows SmartScreen may warn because the installer is not code-signed."), Ar.T("B+ CAD Tools update"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (go != DialogResult.Yes) { Log.Write("Update installer kept for later: " + exe); return; }
 
-            // Now that the update is certain, deal with drawings that have unsaved changes. Only an explicit "No" ever throws
-            // work away, and "Cancel" leaves everything exactly as it was.
+            // Nothing is closed, saved or thrown away until the installer handoff is certain. The only step that may happen
+            // before it is saving, because a save cannot lose work.
             List<string> unsaved, saved;
             bool allSaved = CheckDrawings(out unsaved, out saved);
             bool discard = false;
@@ -135,26 +136,21 @@ namespace BPlus.LiveMap
                     Ar.T("B+ CAD Tools update"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button3);
                 if (q == DialogResult.Cancel) { Log.Write("Update cancelled at the unsaved-drawings question; nothing was changed."); return; }
                 discard = q == DialogResult.No;
-                Log.Write(discard ? "Update: the user chose to update without saving." : "Update: saving the open drawings first.");
-                if (discard)
+                Log.Write(discard ? "Update: the user chose to update without saving." : "Update: saving the open drawings first, then updating.");
+                if (!discard)
                 {
-                    int closed = 0;
-                    foreach (var d in ChangedDocuments())
+                    string why = SaveAll(ChangedDocuments());
+                    if (why != null)
                     {
-                        try { if (AcApp.DocumentManager.MdiActiveDocument != d) AcApp.DocumentManager.MdiActiveDocument = d; d.CloseAndDiscard(); closed++; }
-                        catch (Exception e) { Log.Write("Could not close a drawing without saving: " + e.Message); }
+                        Log.Write("Update stopped before the installer, nothing was closed: " + why);
+                        MessageBox.Show(Ar.T("The update was not started. Nothing was closed, nothing was saved and nothing was lost.\n\n") + why +
+                            Ar.T("\n\nSave the drawing yourself (QSAVE), then run Check for updates again."), Ar.T("B+ CAD Tools update"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
                     }
-                    Log.Write("Closed " + closed + " changed drawing(s) without saving, as asked.");
-                }
-                else
-                {
-                    foreach (var d in ChangedDocuments())
-                    {
-                        try { if (AcApp.DocumentManager.MdiActiveDocument != d) AcApp.DocumentManager.MdiActiveDocument = d; d.SendStringToExecute("_.QSAVE ", true, false, false); }
-                        catch (Exception e) { Log.Write("Could not save a drawing before the update: " + e.Message); }
-                    }
+                    Log.Write("Every open drawing with changes was saved and checked on disk.");
                 }
             }
+
             string args = "/CONFIRMED";
             try
             {
@@ -163,18 +159,110 @@ namespace BPlus.LiveMap
                 Log.Write("Reopen list written with " + saved.Count + " drawing(s).");
             }
             catch (Exception e) { Log.Write("Reopen list failed: " + e.Message); }
-            try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true }); } catch (Exception e) { MessageBox.Show(Ar.T("Could not start the installer: ") + e.Message + Ar.T("\nIt is saved at ") + exe, Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
-            // The installer waits for this program to close. Close it now: after the answers above there is nothing left to
-            // ask, and anything still unsaved (an unnamed drawing being saved) is asked by AutoCAD itself.
+
+            // Start the installer and make sure it really took over. Until this succeeds nothing has been closed or discarded.
+            Process inst = null;
+            try { inst = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true }); }
+            catch (Exception e)
+            {
+                Log.Write("The installer could not be started: " + e.Message);
+                MessageBox.Show(Ar.T("Could not start the installer: ") + e.Message + Ar.T("\nIt is saved at ") + exe + Ar.T("\n\nNothing was closed and nothing was lost."), Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            if (inst == null)
+            {
+                Log.Write("The installer did not start (no process).");
+                MessageBox.Show(Ar.T("The installer did not start, so nothing was closed and nothing was lost.\n\nIt is saved at ") + exe, Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            bool handedOver = true;
+            try { System.Threading.Thread.Sleep(1500); if (inst.HasExited) handedOver = false; } catch (Exception e) { Log.Write("Installer state: " + e.Message); }
+            if (!handedOver)
+            {
+                int code = -1; try { code = inst.ExitCode; } catch { }
+                Log.Write("The installer closed at once (exit code " + code + "), so nothing was closed or discarded.");
+                MessageBox.Show(Ar.T("The installer closed itself at once (exit code ") + code + Ar.T("), so AutoCAD was left open, nothing was closed and nothing was lost.\n\nIt is saved at ") + exe + Ar.T("\n\nRun it yourself when convenient, or try Check for updates again."), Ar.T("B+ CAD Tools update"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            // From here the installer is running and waiting for AutoCAD to close. Only now may work be thrown away, and only
+            // after the explicit "No" above. On the "Yes" path every drawing was confirmed on disk first.
+            if (discard) CloseChangedWithoutSaving();
             try
             {
-                var dmq = AcApp.DocumentManager; var dq = dmq.MdiActiveDocument;
+                var dm = AcApp.DocumentManager; var dq = dm.MdiActiveDocument;
                 if (dq != null) dq.SendStringToExecute("_.QUIT ", true, false, false);
                 else AcApp.Quit();
-                Log.Write("Asked AutoCAD to close for the update" + (discard ? " without saving." : "."));
+                Log.Write("Asked AutoCAD to close for the update" + (discard ? " without saving." : ", after saving every drawing."));
             }
             catch (Exception e) { Log.Write("Could not close AutoCAD for the update: " + e.Message); }
         }
+
+        /// <summary>Closes the drawings that have changes without saving them. Only called after the installer has certainly
+        /// taken over, and only after the user chose to throw those changes away.</summary>
+        static void CloseChangedWithoutSaving()
+        {
+            int closed = 0;
+            foreach (var d in ChangedDocuments())
+            {
+                try { if (AcApp.DocumentManager.MdiActiveDocument != d) AcApp.DocumentManager.MdiActiveDocument = d; d.CloseAndDiscard(); closed++; }
+                catch (Exception e) { Log.Write("Could not close a drawing without saving: " + e.Message); }
+            }
+            Log.Write("Closed " + closed + " changed drawing(s) without saving, as the user asked.");
+        }
+
+        /// <summary>Saves every drawing that has changes and confirms each file on disk. Returns null when all of them are
+        /// saved, or the reason it stopped; nothing is closed and nothing is discarded on the way.</summary>
+        static string SaveAll(List<Document> docs)
+        {
+            var dm = AcApp.DocumentManager; var cur = dm.MdiActiveDocument;
+            try
+            {
+                foreach (var d in docs)
+                {
+                    if (dm.MdiActiveDocument != d) dm.MdiActiveDocument = d;
+                    string path = null; try { path = d.Name; } catch { }
+                    string shown = string.IsNullOrEmpty(path) ? Ar.T("(no name)") : Path.GetFileName(path);
+                    // A drawing that has never been saved carries a name like "Drawing1.dwg" with no folder, which is exactly
+                    // what cannot be saved without asking him for a file name.
+                    if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path))
+                        return Ar.T("The drawing ") + shown + Ar.T(" has never been saved, so it has no file to save to.");
+                    bool ro = false;
+                    try { if (File.Exists(path)) ro = (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0; } catch { }
+                    if (ro)
+                        return Ar.T("The drawing ") + shown + Ar.T(" is read-only, so it cannot be saved.");
+                    DateTime before = DateTime.MinValue; long lenBefore = -1;
+                    try { var fi0 = new FileInfo(path); if (fi0.Exists) { before = fi0.LastWriteTimeUtc; lenBefore = fi0.Length; } } catch { }
+                    try { d.Database.SaveAs(path, DwgVersion.Current); }
+                    catch (Exception e) { return Ar.T("The drawing ") + shown + Ar.T(" could not be saved: ") + Short(e); }
+                    string bad = ConfirmWrite(path, before, lenBefore, shown);
+                    if (bad != null) return bad;
+                }
+                return null;
+            }
+            catch (Exception e) { return Short(e); }
+            finally { try { if (cur != null && dm.MdiActiveDocument != cur) dm.MdiActiveDocument = cur; } catch { } }
+        }
+
+        /// <summary>Checks the drawing file really was written and is a whole drawing, not a half-written file.</summary>
+        static string ConfirmWrite(string path, DateTime before, long lenBefore, string shown)
+        {
+            try
+            {
+                var fi = new FileInfo(path);
+                if (!fi.Exists || fi.Length < 1024) return Ar.T("The drawing ") + shown + Ar.T(" was not written to disk.");
+                if (fi.LastWriteTimeUtc == before && fi.Length == lenBefore) return Ar.T("The drawing ") + shown + Ar.T(" was not written to disk.");
+                using (var fs = File.OpenRead(path))
+                {
+                    var head = new byte[4]; int n = fs.Read(head, 0, 4);
+                    if (n < 4 || head[0] != (byte)'A' || head[1] != (byte)'C' || head[2] != (byte)'1' || head[3] != (byte)'0')
+                        return Ar.T("The saved file ") + shown + Ar.T(" does not look like a drawing, so the update stopped.");
+                }
+                return null;
+            }
+            catch (Exception e) { return Ar.T("The saved file ") + shown + Ar.T(" could not be checked: ") + Short(e); }
+        }
+
         static string Short(Exception e) { while (e.InnerException != null) e = e.InnerException; return e.Message; }
     }
 
@@ -196,7 +284,7 @@ namespace BPlus.LiveMap
                 f.Controls.Add(Theme.Lbl("Lengths are shown in m and areas in m2.", 16, 306, 480, true));
                 var codes = Theme.Btn("Point codes (rules for import and Connect points)...", 16, 40, 400); var map = Theme.Btn("Live map source and key...", 184, 334, 250);
                 var upd = Theme.Btn("Check for updates now", 16, 378, 180, true); var rel = Theme.Btn("Open releases page", 204, 378, 160); var logb = Theme.Btn("Open log folder", 372, 378, 130);
-                var info = Theme.Lbl("Update: the installer is downloaded, its SHA-256 is checked, and you confirm before it runs.", 16, 414, 490, true); info.Height = 36;
+                var info = Theme.Lbl("Map data this month: " + Engine.UsageLabel + ". Panning and zooming cost nothing; only a draw downloads.\nUpdate: the installer is downloaded, its SHA-256 is checked, and you confirm before it runs.", 16, 414, 490, true); info.Height = 40;
                 var ok = Theme.Btn("Save", 324, 536, 85, true); var cancel = Theme.Btn("Cancel", 417, 536, 85);
                 var park = Theme.Btn("Parking sizes...", 16, 494, 130); park.Click += (s, e) => ParkingUi.EditPresets();
                 var road = Theme.Btn("Road section presets...", 154, 494, 170); var asmB = Theme.Btn("Section assemblies...", 332, 494, 170); asmB.Click += (s, e) => AsmUi.Edit(null); road.Click += (s, e) => SectionUi.EditPresets();

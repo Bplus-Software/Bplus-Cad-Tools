@@ -15,7 +15,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.68-experimental";
+        public static string Version = "0.4.70-experimental";
         public void Initialize()
         {
             try
@@ -166,6 +166,25 @@ namespace BPlus.LiveMap
         [CommandMethod("BPMAPSHARP")] public static void Sharp() { Guard("BPMAPSHARP", Engine.Sharpen); }
 
         [CommandMethod("BPMAPCAPTURE")] public static void Capture() { Guard("BPMAPCAPTURE", () => Engine.Capture(Doc)); }
+
+        /// <summary>The map data counter in plain words, from the Maps panel and from the command line.</summary>
+        [CommandMethod("BPMAPUSAGE", CommandFlags.Session)]
+        public static void MapUsage()
+        {
+            Guard("BPMAPUSAGE", () =>
+            {
+                var doc = AcApp.DocumentManager.MdiActiveDocument; var ed = doc == null ? null : doc.Editor;
+                string line = Ar.T("Map data this month: ") + Engine.Usage.MegabytesThisMonth + " MB" + Ar.T(" of ") + Config.CapMb + Ar.T(" MB");
+                if (ed != null)
+                {
+                    ed.WriteMessage("\n" + line);
+                    ed.WriteMessage(Ar.T("\nTile requests this month: ") + Engine.Usage.ThisMonth);
+                    ed.WriteMessage(Ar.T("\nThe counter is kept in a file next to the add-in settings, so it survives restarts and a new AutoCAD session. It counts every byte the map downloads; panning, zooming and redrawing from the drawing cost nothing. It starts again on the first of the month."));
+                }
+                System.Windows.Forms.MessageBox.Show(line + Ar.T(".\n\nIt counts every byte the map downloads, it is kept between sessions, and it starts again on the first of the month. Panning and zooming cost nothing: only a draw downloads."),
+                    Ar.T("B+ CAD Tools - map data"), System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
+            });
+        }
 
         [CommandMethod("BPGMAPINFO")]
         public static void Info() { Guard("BPGMAPINFO", () => Engine.DumpPlan(Doc)); }

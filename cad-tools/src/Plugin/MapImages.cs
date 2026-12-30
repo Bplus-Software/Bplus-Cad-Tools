@@ -222,9 +222,17 @@ namespace BPlus.LiveMap
                         img = new RasterImage { ImageDefId = def.ObjectId, ShowImage = true, LayerId = layerId };
                         btr.AppendEntity(img);
                         tr.AddNewlyCreatedDBObject(img, true);
-                        if (!SendToBack(tr, btr, img.ObjectId)) DrawOrderFailed = true;
                     }
-                    else if (!SendToBack(tr, btr, img.ObjectId)) DrawOrderFailed = true;
+                    if (!SendToBack(tr, btr, img.ObjectId))
+                    {
+                        // A picture that cannot be proved to be behind the drawing would cover his work, so nothing is left in
+                        // the drawing at all: failing to no map is the safe way to fail.
+                        LastProblem = Ar.T("The map picture could not be put behind the drawing, so nothing was placed and your work is not covered.");
+                        try { img.Erase(); } catch { }
+                        try { def.Unload(true); } catch { }
+                        tr.Commit();
+                        return false;
+                    }
 
                     try { def.Unload(true); } catch (Exception e) { Log.Write("Old map picture could not be unloaded: " + e.Message); }
                     File.WriteAllBytes(file, png);
@@ -286,7 +294,7 @@ namespace BPlus.LiveMap
                     if (!lt.Has(LayerName)) return false;
                     ObjectId layerId = lt[LayerName];
                     var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
-                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
                     int n = 0;
                     foreach (ObjectId id in btr)
                     {
@@ -294,6 +302,13 @@ namespace BPlus.LiveMap
                         if (img == null || img.LayerId != layerId) continue;
                         var w = (RasterImage)tr.GetObject(id, OpenMode.ForWrite);
                         w.ShowImage = visible;
+                        // Shown again is the one moment a picture can come back in front of the drawing, so the order is put
+                        // right again here; if it cannot be, the picture is left hidden rather than left on top.
+                        if (visible && !SendToBack(tr, btr, id))
+                        {
+                            w.ShowImage = false;
+                            LastProblem = Ar.T("The map picture could not be put behind the drawing, so it was left hidden instead of covering your work.");
+                        }
                         try { w.RecordGraphicsModified(true); } catch { }
                         n++;
                     }
@@ -351,9 +366,19 @@ namespace BPlus.LiveMap
 
         public const string CaptureLayerName = "BPLUS_MAPCAPTURE";
 
+        /// <summary>The number and file of the map just saved with Capture, so it can be named back to him.</summary>
+        public static int LastCaptureNumber;
+        public static string LastCaptureFile;
+
         /// <summary>True when the last picture could not be put behind the drawing: the caller says so out loud rather than
         /// leaving a map sitting on top of the drawing.</summary>
         public static bool DrawOrderFailed;
+
+        /// <summary>Why the last attempt left no map in the drawing, when it could not be placed safely.</summary>
+        public static string LastProblem;
+
+        /// <summary>Set when draw-order sorting had to be turned on so the picture could stay behind the drawing.</summary>
+        public static bool OrderWasRepaired;
 
         /// <summary>Fixes the map view in the drawing for good: its own picture beside the drawing, on a layer that plots, and
         /// nothing here removes it. It opens without internet because the picture is a file next to the drawing.</summary>
@@ -363,10 +388,22 @@ namespace BPlus.LiveMap
             try
             {
                 string folder = MapFolder(doc);
-                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-                string name = "capture-" + stamp + ".png";
+                // One saved map per area, numbered, so a new area never takes the place of an older one.
+                int number = 1;
+                try
+                {
+                    foreach (var f in Directory.GetFiles(folder, "capture-*.png"))
+                    {
+                        var nm = Path.GetFileNameWithoutExtension(f);
+                        int k;
+                        if (nm.StartsWith("capture-", StringComparison.OrdinalIgnoreCase) && int.TryParse(nm.Substring(8), out k) && k >= number) number = k + 1;
+                    }
+                }
+                catch { }
+                string name = "capture-" + number.ToString("00") + ".png";
                 File.WriteAllBytes(Path.Combine(folder, name), png);
                 string relative = Path.Combine(MapFolderName, name);
+                LastCaptureNumber = number; LastCaptureFile = relative;
                 var db = doc.Database;
                 using (Lock(doc))
                 using (var tr = db.TransactionManager.StartTransaction())
@@ -377,7 +414,8 @@ namespace BPlus.LiveMap
                     ObjectId dictId = RasterImageDef.GetImageDictionary(db);
                     if (dictId.IsNull) dictId = RasterImageDef.CreateImageDictionary(db);
                     var dict = (DBDictionary)tr.GetObject(dictId, OpenMode.ForWrite);
-                    string defName = "BPLUS_MAPCAPTURE_" + stamp;
+                    string defName = "BPLUS_MAPCAPTURE_" + number.ToString("00");
+                    while (dict.Contains(defName)) { number++; defName = "BPLUS_MAPCAPTURE_" + number.ToString("00"); }
                     var def = new RasterImageDef { SourceFileName = relative };
                     dict.SetAt(defName, def);
                     tr.AddNewlyCreatedDBObject(def, true);
@@ -387,7 +425,13 @@ namespace BPlus.LiveMap
                     var img = new RasterImage { ImageDefId = def.ObjectId, ShowImage = true, Orientation = new CoordinateSystem3d(origin, u, v), LayerId = layerId };
                     btr.AppendEntity(img);
                     tr.AddNewlyCreatedDBObject(img, true);
-                    SendToBack(tr, btr, img.ObjectId);
+                    if (!SendToBack(tr, btr, img.ObjectId))
+                    {
+                        LastProblem = Ar.T("The saved map could not be put behind the drawing, so it was not kept and your work is not covered.");
+                        try { img.Erase(); } catch { }
+                        tr.Commit();
+                        return false;
+                    }
                     tr.Commit();   // deliberately not tracked: turning the live map off must not remove a capture
                 }
                 return true;
@@ -464,6 +508,20 @@ namespace BPlus.LiveMap
         {
             try
             {
+                // Draw order is only obeyed while AutoCAD sorts entities for display and regen. With SORTENTS off (a drawing or
+                // a profile can carry that setting) the draw order table is ignored and a picture "sent to the back" is still
+                // drawn over every line: that is the one case where moving the picture cannot work, so the setting is fixed.
+                try
+                {
+                    long se = Convert.ToInt64(AcApp.GetSystemVariable("SORTENTS"));
+                    if ((se & 4) == 0 || (se & 16) == 0)
+                    {
+                        AcApp.SetSystemVariable("SORTENTS", 127);
+                        OrderWasRepaired = true;
+                        Log.Write("Draw order sorting was off (SORTENTS=" + se + "); it was set to 127 so the map picture stays behind the drawing.");
+                    }
+                }
+                catch (Exception e) { Log.Write("SORTENTS check: " + e.Message); }
                 var dto = (DrawOrderTable)tr.GetObject(btr.DrawOrderTableId, OpenMode.ForWrite);
                 var ids = new ObjectIdCollection(); ids.Add(id);
                 dto.MoveToBottom(ids);

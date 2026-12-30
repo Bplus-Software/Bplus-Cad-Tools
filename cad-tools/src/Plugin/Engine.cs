@@ -80,6 +80,20 @@ namespace BPlus.LiveMap
         /// <summary>What the last picture cost: how many tiles were needed, how many were downloaded and how many were reused.</summary>
         public static string LastCost = "";
 
+        /// <summary>The map data figure shown on the ribbon and in Settings, so the cost is visible without typing a command.</summary>
+        public static string UsageLabel
+        {
+            get
+            {
+                try { return Usage.MegabytesThisMonth.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + Config.CapMb + " MB"; }
+                catch { return ""; }
+            }
+        }
+        public static string UsageTip
+        {
+            get { return Ar.T("Map data used this month, of the monthly limit. It counts every byte the map actually downloaded; panning and zooming cost nothing."); }
+        }
+
         public static void Init()
         {
             _ui = SynchronizationContext.Current ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();
@@ -172,6 +186,7 @@ namespace BPlus.LiveMap
                 try { had = MapImages.SetVisible(doc, true); } catch { }
                 if (!had) DrawOnce();
             }
+            try { Ribbon.SyncUsage(); } catch { }
             try { var h = OnChanged; if (h != null) h(on); } catch { }
         }
 
@@ -563,8 +578,9 @@ namespace BPlus.LiveMap
                 byte[] png = MapImages.EncodePng(new PreparedTile { Pixels = f.Image, Width = plan.ImageWidth, Height = plan.ImageHeight }, AttributionLine());
                 bool ok = MapImages.AddCapture(doc, png, plan.ImageOrigin, plan.ImageU, plan.ImageV);
                 Say(ok
-                    ? Ar.T("The map view is now in the drawing: it opens without internet and it plots. Turn the live map off to see it on its own.")
-                    : Ar.T("The map could not be captured."), true);
+                    ? Ar.T("Map ") + MapImages.LastCaptureNumber + Ar.T(" is saved beside the drawing in ") + MapImages.LastCaptureFile +
+                      Ar.T(". It opens without internet and it plots, and the maps you saved before are still there. Turn the live map off to see it on its own.")
+                    : (MapImages.LastProblem ?? Ar.T("The map could not be captured.")), true);
                 if (doc != null) doc.Editor.UpdateScreen();
             }
             catch (Exception e) { Say("Could not capture the map: " + e.Message, true); }
@@ -595,42 +611,22 @@ namespace BPlus.LiveMap
                     EraseMapTransient();
                     ClearTileTest();
                     if (MapImages.DrawOrderFailed) { MapImages.DrawOrderFailed = false; Say(Ar.T("The map picture is in the drawing but it could not be put behind your drawing: run BPMAPINFO and send me the line. Turning the live map off still removes it."), true); }
+                    if (MapImages.OrderWasRepaired) { MapImages.OrderWasRepaired = false; Say(Ar.T("AutoCAD's draw order sorting was off in this drawing, which is why the map covered your work. It is on now, so the picture stays behind everything you draw."), true); }
+                    Ribbon.SyncUsage();
                     if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as an image on layer BPLUS_LIVEMAP and saved with the drawing, in a folder called BPLUS_MAP next to it: it does not plot, and it is removed when the map is turned off."), true); }
                     if (idoc != null) { try { idoc.Editor.Regen(); } catch { } idoc.Editor.UpdateScreen(); }
                     return;
                 }
 
-                byte[] shown = plan.Flip ? Core.TilePixels.FlipRows(image, plan.ImageWidth, plan.ImageHeight) : image;
-                if (shown == null) shown = image;
-                var fresh = PlacedTile.FromPrepared(new PreparedTile { Pixels = shown, Width = plan.ImageWidth, Height = plan.ImageHeight }, plan.ImageOrigin, plan.ImageU, plan.ImageV);
+                // Nothing is ever drawn on top of the drawing. A temporary graphic can only draw over everything, and covering
+                // his work is worse than showing no map at all, so that fallback is gone: the reason is said out loud instead.
                 EraseMapTransient();
                 ClearTileTest();
-                _drawable = new MapDrawable();
-                _drawable.Tiles.Add(fresh);
-                string cr = Client.Copyright;
-                _drawable.Attribution = Client.Attribution + (string.IsNullOrEmpty(cr) ? "" : "  |  " + cr);
-                _drawable.AttrHeight = vi.Height * 0.014;
-                _drawable.AttrDir = vi.RightDir;
-                var up = new Vector3d(-vi.RightDir.Y, vi.RightDir.X, 0);
-                _drawable.AttrPos = vi.Corners[0] + vi.RightDir * (vi.Width * 0.01) + up * (vi.Height * 0.012);
-                try
-                {
-                    TransientManager.CurrentTransientManager.AddTransient(_drawable, TransientDrawingMode.Main, 128, new IntegerCollection());
-                    _transientAdded = true;
-                }
-                catch (Exception te)
-                {
-                    _transientAdded = false;
-                    Log.Write("Transient graphics refused as well: " + te.GetType().FullName + ": " + te.Message);
-                }
-                if (!_transientAdded)
-                {
-                    Say(Ar.T("Could not draw the map: the drawing window refused both the temporary image and the map graphics."), true);
-                    ShowErrorOnce(Ar.T("Could not draw the map in this window."));
-                    return;
-                }
-                if (err != null) Say("Some tiles failed: " + err);
-
+                string why = MapImages.LastProblem;
+                LastError = why ?? Ar.T("No map was drawn: the picture could not be placed behind the drawing.");
+                Say(LastError, true);
+                ShowErrorOnce(Ar.T("No map was drawn, so nothing is covering your drawing."));
+                return;
                 var dd = AcApp.DocumentManager.MdiActiveDocument; if (dd != null) { try { dd.Editor.Regen(); } catch { } dd.Editor.UpdateScreen(); }
             }
             catch (Exception e) { Log.Write("Apply: " + e); Say("Could not draw the map: " + e.Message, true); }
@@ -687,6 +683,8 @@ namespace BPlus.LiveMap
                 sb.Append("Plugin " + App.Version + " | map data " + Usage.MegabytesThisMonth + " of " + Config.CapMb + " MB this month | ");
                 if (!string.IsNullOrEmpty(LastCost)) sb.Append("last draw " + LastCost + " | ");
                 sb.Append("picture route " + (MapImages.Active ? "image on " + MapImages.LayerName : "not drawn yet") + ", map pictures in this drawing " + MapImages.CountIn(doc) + " | ");
+                try { sb.Append("SORTENTS " + Convert.ToInt64(AcApp.GetSystemVariable("SORTENTS")) + " | "); } catch { }
+                if (!string.IsNullOrEmpty(MapImages.LastProblem)) sb.Append("last picture problem: " + MapImages.LastProblem + " | ");
                 sb.Append("Source " + (Config.UseEsri ? "Esri" : "Google") + ", type " + plan.Kind + ", max zoom " + Client.MaxZoom + " | ");
                 sb.Append("CS " + prov.Description + " from " + prov.Source + " | ");
                 sb.Append("View " + vi.Width.ToString("F1") + " x " + vi.Height.ToString("F1") + " | ");

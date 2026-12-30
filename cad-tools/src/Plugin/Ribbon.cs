@@ -147,7 +147,11 @@ namespace BPlus.LiveMap
             const int rows = RibbonLayout.Rows;
             var widths = new double[(buttons.Length + rows - 1) / rows];
             for (int i = 0; i < buttons.Length; i++)
-                widths[i / rows] = Math.Max(widths[i / rows], RibbonLayout.StackWidth(Label(buttons[i].Label).Width));
+            {
+                // The map data button carries a number rather than its own name, so its width is measured from the number.
+                string shown = buttons[i].Command.Trim() == "BPMAPUSAGE" && !string.IsNullOrEmpty(Engine.UsageLabel) ? Engine.UsageLabel : buttons[i].Label;
+                widths[i / rows] = Math.Max(widths[i / rows], RibbonLayout.StackWidth(Label(shown).Width));
+            }
             return widths;
         }
 
@@ -168,6 +172,29 @@ namespace BPlus.LiveMap
             _mapToggle = t;
             SyncMapToggle(Engine.On);
             return t;
+        }
+
+        static RibbonButton _usageButton;
+
+        /// <summary>The Maps panel carries the data figure itself, so the cost is visible without typing a command.</summary>
+        static RibbonButton UsageButton(RibbonLayout.Button b)
+        {
+            var t = new RibbonButton
+            {
+                Text = Engine.UsageLabel, ShowText = true, ShowImage = true,
+                Size = RibbonItemSize.Standard, Orientation = System.Windows.Controls.Orientation.Horizontal,
+                Image = Icon(16, b.Icon), LargeImage = Icon(32, b.Icon),
+                CommandHandler = new Cmd(b.Command), CommandParameter = b.Command, ToolTip = b.Tip
+            };
+            _usageButton = t;
+            return t;
+        }
+
+        public static void SyncUsage()
+        {
+            var t = _usageButton; if (t == null) return;
+            try { t.Text = Engine.UsageLabel; t.ToolTip = Engine.UsageTip; }
+            catch (Exception e) { Log.Write("Map data button: " + e.Message); }
         }
 
         static void SyncMapToggle(bool on)
@@ -206,7 +233,8 @@ namespace BPlus.LiveMap
                 if (r > 0) rp.Items.Add(new RibbonRowBreak());
                 for (int i = r; i < buttons.Length; i += rows)
                 {
-                    var button = buttons[i].Command.Trim() == "BPGMAP" ? MapToggle(buttons[i]) : Button(buttons[i], false);
+                    var cmd = buttons[i].Command.Trim();
+                    var button = cmd == "BPGMAP" ? MapToggle(buttons[i]) : cmd == "BPMAPUSAGE" ? UsageButton(buttons[i]) : Button(buttons[i], false);
                     button.Width = widths[i / rows];
                     rp.Items.Add(button);
                 }
