@@ -25,6 +25,9 @@ namespace BPlus.LiveMap
         public List<TileId> Tiles = new List<TileId>();
         public Dictionary<TileId, Tuple<Point3d, Vector3d, Vector3d>> Place = new Dictionary<TileId, Tuple<Point3d, Vector3d, Vector3d>>();
         public double South, West, North, East; public ViewInfo View; public CancellationTokenSource Cts;
+        // The whole grid is handed to the drawing as one picture, so the tiles cannot drift apart at their edges.
+        public int GridX0, GridY0, GridX1, GridY1, ImageWidth, ImageHeight;
+        public Point3d ImageOrigin; public Vector3d ImageU, ImageV;
     }
 
     static class Engine
@@ -111,6 +114,7 @@ namespace BPlus.LiveMap
             {
                 if (_current != null && _current.Cts != null) _current.Cts.Cancel();
                 RemoveTransient();
+                ClearTileTest();
                 try { MapImages.Hide(AcApp.DocumentManager.MdiActiveDocument); } catch { }
             }
             else { _renderedSig = ""; _sig = ""; _transientTries = 0; _errShown = false; }
@@ -126,7 +130,7 @@ namespace BPlus.LiveMap
             while (_grave.Count > 4) { foreach (var t in _grave[0]) { try { t.Dispose(); } catch { } } _grave.RemoveAt(0); }
         }
 
-        static void RemoveTransient()
+        static void EraseMapTransient()
         {
             try
             {
@@ -135,7 +139,23 @@ namespace BPlus.LiveMap
             }
             catch (Exception e) { Log.Write("Erase transient: " + e.Message); }
             _transientAdded = false;
-            if (_drawable != null) { FreeLater(new List<PlacedTile>(_drawable.Tiles)); _drawable.Tiles = new List<PlacedTile>(); }
+            if (_drawable != null) { FreeLater(new List<PlacedTile>(_drawable.Tiles)); _drawable.Tiles = new List<PlacedTile>(); _drawable = null; }
+        }
+        static void RemoveTransient() { EraseMapTransient(); }
+
+        // The single-tile test draws its own transient. It used to stay on screen for ever, which is a picture of the map at a
+        // far lower zoom sitting on top of the drawing. It is now removed as soon as the map draws or the test runs again.
+        static MapDrawable _testTile; static bool _testTileAdded;
+        static void ClearTileTest()
+        {
+            try
+            {
+                if (_testTile != null && _testTileAdded)
+                    TransientManager.CurrentTransientManager.EraseTransient(_testTile, new IntegerCollection());
+            }
+            catch (Exception e) { Log.Write("Erase tile test: " + e.Message); }
+            _testTileAdded = false;
+            if (_testTile != null) { FreeLater(new List<PlacedTile>(_testTile.Tiles)); _testTile.Tiles = new List<PlacedTile>(); _testTile = null; }
         }
 
         // ---------- view ----------
@@ -216,6 +236,8 @@ namespace BPlus.LiveMap
             int zoom = Mercator.ZoomFor(mpp, cLat, Client.MaxZoom);
             p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, 48);
             p.Zoom = zoom;
+            int gx0 = int.MaxValue, gy0 = int.MaxValue, gx1 = int.MinValue, gy1 = int.MinValue;
+            double ux0 = double.MaxValue, uy0 = double.MaxValue, ux1 = double.MinValue, uy1 = double.MinValue;
             foreach (var t in p.Tiles)
             {
                 double w = Mercator.TileLon(t.X, t.Z), e2 = Mercator.TileLon(t.X + 1, t.Z), n = Mercator.TileLat(t.Y, t.Z), s = Mercator.TileLat(t.Y + 1, t.Z);
@@ -225,6 +247,33 @@ namespace BPlus.LiveMap
                 double minX = Math.Min(Math.Min(x0, x1), Math.Min(x2, x3)), maxX = Math.Max(Math.Max(x0, x1), Math.Max(x2, x3));
                 double minY = Math.Min(Math.Min(y0, y1), Math.Min(y2, y3)), maxY = Math.Max(Math.Max(y0, y1), Math.Max(y2, y3));
                 p.Place[t] = Tuple.Create(new Point3d(minX, minY, 0), new Vector3d(maxX - minX, 0, 0), new Vector3d(0, maxY - minY, 0));
+                gx0 = Math.Min(gx0, t.X); gx1 = Math.Max(gx1, t.X); gy0 = Math.Min(gy0, t.Y); gy1 = Math.Max(gy1, t.Y);
+                ux0 = Math.Min(ux0, minX); uy0 = Math.Min(uy0, minY); ux1 = Math.Max(ux1, maxX); uy1 = Math.Max(uy1, maxY);
+            }
+            if (p.Tiles.Count > 0)
+            {
+                p.GridX0 = gx0; p.GridY0 = gy0; p.GridX1 = gx1; p.GridY1 = gy1;
+                p.ImageWidth = (gx1 - gx0 + 1) * TileComposite.TilePixels;
+                p.ImageHeight = (gy1 - gy0 + 1) * TileComposite.TilePixels;
+                var up = new Vector3d(-vi.RightDir.Y, vi.RightDir.X, 0);
+                // The picture starts at the south-west corner of the south-west tile and is measured along the view's own
+                // right and up directions, so a twisted view rotates the whole picture instead of shearing it.
+                p.ImageOrigin = p.Place[p.Tiles[0]].Item1;
+                foreach (var t in p.Tiles) { var pl = p.Place[t]; var o = pl.Item1; var uu = pl.Item2; var vv = pl.Item3; p.ImageOrigin = new Point3d(Math.Min(p.ImageOrigin.X, o.X), Math.Min(p.ImageOrigin.Y, o.Y), 0); }
+                double wMax = 0, hMax = 0;
+                foreach (var t in p.Tiles)
+                {
+                    var pl = p.Place[t]; var o = pl.Item1; var uu = pl.Item2; var vv = pl.Item3;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        var corner = o + (c == 1 || c == 2 ? uu : new Vector3d()) + (c >= 2 ? vv : new Vector3d());
+                        var d = corner - p.ImageOrigin;
+                        wMax = Math.Max(wMax, d.DotProduct(vi.RightDir));
+                        hMax = Math.Max(hMax, d.DotProduct(up));
+                    }
+                }
+                p.ImageU = vi.RightDir * wMax;
+                p.ImageV = up * hMax;
             }
             return p;
         }
@@ -272,7 +321,7 @@ namespace BPlus.LiveMap
                 catch (OperationCanceledException) { _ui.Post(_ => { _busy = false; }, null); return; }
                 catch (Exception e) { err = e.Message; }
 
-                // Decode here, on this background thread: the drawing thread only hands finished pixels to AutoCAD.
+                // Decode and join here, on this background thread: the drawing thread only hands one finished picture to AutoCAD.
                 var prepared = new Dictionary<TileId, PreparedTile>();
                 foreach (var pair in got)
                 {
@@ -281,32 +330,40 @@ namespace BPlus.LiveMap
                     try { prepared[pair.Key] = PlacedTile.Prepare(pair.Value, overlay, plan.Opacity, plan.Flip); }
                     catch (Exception e) { Log.Write("Tile " + pair.Key + " could not be decoded: " + e.Message); }
                 }
-                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(plan, prepared, err); }, null);
+                byte[] image = null;
+                if (prepared.Count > 0 && plan.ImageWidth > 0 && plan.ImageHeight > 0)
+                {
+                    var patches = new List<TilePatch>();
+                    foreach (var pair in prepared)
+                    {
+                        var t = pair.Key;
+                        patches.Add(new TilePatch
+                        {
+                            Dx = (t.X - plan.GridX0) * TileComposite.TilePixels,
+                            Dy = (plan.GridY1 - t.Y) * TileComposite.TilePixels,   // the picture is laid out from its own bottom row
+                            Pixels = pair.Value.Pixels, Width = pair.Value.Width, Height = pair.Value.Height
+                        });
+                    }
+                    image = TileComposite.Compose(plan.ImageWidth, plan.ImageHeight, patches);
+                }
+                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(plan, image, err); }, null);
             });
         }
 
-        static void Apply(Plan plan, Dictionary<TileId, PreparedTile> got, string err)
+        static void Apply(Plan plan, byte[] image, string err)
         {
             if (!On) return;
-            if (err != null && got.Count == 0) { LastError = err; Say(err, true); ShowErrorOnce(err); return; }
+            if (image == null) { if (err != null) { LastError = err; Say(err, true); ShowErrorOnce(err); } return; }
             try
             {
-                if (_drawable == null)
-                {
-                    Log.Write("Creating the map drawable on thread " + System.Threading.Thread.CurrentThread.ManagedThreadId + " (AutoCAD started on " + _mainThreadId + ").");
-                    _drawable = new MapDrawable();
-                }
-                var old = new List<PlacedTile>(_drawable.Tiles);
-                var fresh = new List<PlacedTile>();
-                foreach (var t in plan.Tiles)
-                {
-                    PreparedTile data; if (!got.TryGetValue(t, out data) || data == null || data.Pixels == null || data.Pixels.Length == 0) continue;
-                    var pl = plan.Place[t];
-                    try { fresh.Add(PlacedTile.FromPrepared(data, pl.Item1, pl.Item2, pl.Item3)); }
-                    catch (Exception e) { Log.Write("Tile " + t + " could not be handed to AutoCAD: " + e.Message); }
-                }
-                _drawable.Tiles = fresh;
+                // One picture for the whole view. A new drawable every time: replacing the tiles inside the old one leaves the
+                // previous pictures on screen, which is what showed up as bands at different offsets and different zooms.
                 var vi = plan.View;
+                var fresh = PlacedTile.FromPrepared(new PreparedTile { Pixels = image, Width = plan.ImageWidth, Height = plan.ImageHeight }, plan.ImageOrigin, plan.ImageU, plan.ImageV);
+                EraseMapTransient();
+                ClearTileTest();
+                _drawable = new MapDrawable();
+                _drawable.Tiles.Add(fresh);
                 string cr = Client.Copyright;
                 _drawable.Attribution = Client.Attribution + (string.IsNullOrEmpty(cr) ? "" : "  |  " + cr);
                 _drawable.AttrHeight = vi.Height * 0.014;
@@ -317,12 +374,8 @@ namespace BPlus.LiveMap
                 {
                     try
                     {
-                        if (!_transientAdded)
-                        {
-                            TransientManager.CurrentTransientManager.AddTransient(_drawable, TransientDrawingMode.Main, 128, new IntegerCollection());
-                            _transientAdded = true;
-                        }
-                        else TransientManager.CurrentTransientManager.UpdateTransient(_drawable, new IntegerCollection());
+                        TransientManager.CurrentTransientManager.AddTransient(_drawable, TransientDrawingMode.Main, 128, new IntegerCollection());
+                        _transientAdded = true;
                     }
                     catch (Exception te)
                     {
@@ -334,16 +387,18 @@ namespace BPlus.LiveMap
                 if (_useImages)
                 {
                     var idoc = AcApp.DocumentManager.MdiActiveDocument;
-                    var raw = new Dictionary<TileId, byte[]>();
-                    foreach (var pair in got) raw[pair.Key] = MapImages.EncodePng(pair.Value);
-                    bool ok = MapImages.Show(idoc, plan, raw, new Dictionary<TileId, byte[]>());
+                    bool ok = false;
+                    try
+                    {
+                        byte[] png = MapImages.EncodePng(new PreparedTile { Pixels = image, Width = plan.ImageWidth, Height = plan.ImageHeight });
+                        ok = MapImages.ShowOne(idoc, png, plan.ImageOrigin, plan.ImageU, plan.ImageV, "livemap");
+                    }
+                    catch (Exception ie) { Log.Write("Image drawing failed: " + ie.Message); }
                     if (!ok) { Say(Ar.T("Could not draw the map: the drawing window refused both the map graphics and the temporary images."), true); ShowErrorOnce(Ar.T("Could not draw the map in this window.")); }
-                    else if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn as temporary images on layer BPLUS_LIVEMAP: they do not plot, and they are removed when the map is turned off."), true); }
-                    FreeLater(old);
-                    var idoc2 = AcApp.DocumentManager.MdiActiveDocument; if (idoc2 != null) idoc2.Editor.UpdateScreen();
+                    else if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn as a temporary image on layer BPLUS_LIVEMAP: it does not plot, and it is removed when the map is turned off."), true); }
+                    if (idoc != null) idoc.Editor.UpdateScreen();
                     return;
                 }
-                FreeLater(old);
                 if (err != null) Say("Some tiles failed: " + err);
                 var dd = AcApp.DocumentManager.MdiActiveDocument; if (dd != null) dd.Editor.UpdateScreen();
             }
@@ -371,9 +426,11 @@ namespace BPlus.LiveMap
                             var centre = new Point3d((vi.Corners[0].X + vi.Corners[2].X) / 2, (vi.Corners[0].Y + vi.Corners[2].Y) / 2, 0);
                             var up = new Vector3d(-vi.RightDir.Y, vi.RightDir.X, 0);
                             var origin = centre - vi.RightDir * (size / 2) - up * (size / 2);
-                            var dr = new MapDrawable();
-                            dr.Tiles.Add(PlacedTile.FromPrepared(prepared, origin, vi.RightDir * size, up * size));
-                            TransientManager.CurrentTransientManager.AddTransient(dr, TransientDrawingMode.Main, 128, new IntegerCollection());
+                            ClearTileTest();
+                            _testTile = new MapDrawable();
+                            _testTile.Tiles.Add(PlacedTile.FromPrepared(prepared, origin, vi.RightDir * size, up * size));
+                            TransientManager.CurrentTransientManager.AddTransient(_testTile, TransientDrawingMode.Main, 128, new IntegerCollection());
+                            _testTileAdded = true;
                             doc.Editor.UpdateScreen();
                             Say(Ar.T("One Esri tile is drawn at the centre of the view. If it looks like a map, the tiles are fine and the fault is in how many tiles are placed; if it is striped or upside down, the pixels are the fault."), true);
                         }
@@ -401,6 +458,7 @@ namespace BPlus.LiveMap
                 sb.Append("View " + vi.Width.ToString("F1") + " x " + vi.Height.ToString("F1") + " | ");
                 sb.Append("lon " + plan.West.ToString("F5") + ".." + plan.East.ToString("F5") + " lat " + plan.South.ToString("F5") + ".." + plan.North.ToString("F5") + " | ");
                 sb.Append("zoom " + plan.Zoom + ", tiles " + plan.Tiles.Count + " | ");
+                sb.Append("picture " + plan.ImageWidth + " x " + plan.ImageHeight + " px at " + plan.ImageOrigin.X.ToString("F1") + "," + plan.ImageOrigin.Y.ToString("F1") + " size " + plan.ImageU.Length.ToString("F1") + " x " + plan.ImageV.Length.ToString("F1") + " | ");
                 foreach (var t in plan.Tiles.Take(2))
                 {
                     var pl = plan.Place[t];
