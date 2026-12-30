@@ -23,8 +23,10 @@ namespace BPlus.LiveMap.Core
         }
         public string Get(string k, string def = "") { string v; return _d.TryGetValue(k, out v) ? v : def; }
         public int GetInt(string k, int def) { int v; return int.TryParse(Get(k), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : def; }
+        public long GetLong(string k, long def) { long v; return long.TryParse(Get(k), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : def; }
         public void Set(string k, string v) { _d[k] = v; }
         public void Set(string k, int v) { _d[k] = v.ToString(CultureInfo.InvariantCulture); }
+        public void Set(string k, long v) { _d[k] = v.ToString(CultureInfo.InvariantCulture); }
         /// <summary>Written to a temporary file first and swapped in, with one .bak kept, so a crash or full disk cannot leave a half-written settings file.</summary>
         public void Save()
         {
@@ -42,10 +44,20 @@ namespace BPlus.LiveMap.Core
         public UsageCounter(string path, Func<DateTime> now = null) { _f = new KvFile(path); _now = now ?? (() => DateTime.UtcNow); }
         string Month() { return _now().ToString("yyyy-MM", CultureInfo.InvariantCulture); }
         public int ThisMonth { get { return _f.Get("month") == Month() ? _f.GetInt("count", 0) : 0; } }
+        /// <summary>Bytes of map pictures fetched this calendar month, so the cost can be seen and capped.</summary>
+        public long BytesThisMonth { get { return _f.Get("month") == Month() ? _f.GetLong("bytes", 0) : 0; } }
+        public double MegabytesThisMonth { get { return Math.Round(BytesThisMonth / 1048576.0, 1); } }
         public void Add(int n)
         {
-            if (_f.Get("month") != Month()) { _f.Set("month", Month()); _f.Set("count", 0); }
+            if (_f.Get("month") != Month()) { _f.Set("month", Month()); _f.Set("count", 0); _f.Set("bytes", 0); }
             _f.Set("count", _f.GetInt("count", 0) + n);
+            try { _f.Save(); } catch { }
+        }
+        public void AddBytes(long n)
+        {
+            if (n <= 0) return;
+            if (_f.Get("month") != Month()) { _f.Set("month", Month()); _f.Set("count", 0); _f.Set("bytes", 0); }
+            _f.Set("bytes", _f.GetLong("bytes", 0) + n);
             try { _f.Save(); } catch { }
         }
     }

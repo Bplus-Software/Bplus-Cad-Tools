@@ -253,7 +253,7 @@ namespace BPlus.LiveMap
                 if (vi == null) return;
                 if (vi.Signature != _sig) { _sig = vi.Signature; _changedAt = DateTime.Now; return; }
                 if (vi.Signature == _renderedSig) return;
-                if ((DateTime.Now - _changedAt).TotalMilliseconds < 550) return;   // wait until the view has been still
+                if ((DateTime.Now - _changedAt).TotalMilliseconds < 900) return;   // wait until the view has been still
                 _renderedSig = vi.Signature;
                 Refresh(doc, prov, vi);
             }
@@ -303,7 +303,7 @@ namespace BPlus.LiveMap
             double groundH = Haversine(Mid2(vi.Corners[0], vi.Corners[1]), Mid2(vi.Corners[3], vi.Corners[2]), prov);
             double mpp = groundH / vi.ScreenH;
             int zoom = Mercator.ZoomFor(mpp, cLat, Client.MaxZoom);
-            p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, 48);
+            p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, 24);
             p.Zoom = zoom;
             int gx0 = int.MaxValue, gy0 = int.MaxValue, gx1 = int.MinValue, gy1 = int.MinValue;
             double ux0 = double.MaxValue, uy0 = double.MaxValue, ux1 = double.MinValue, uy1 = double.MinValue;
@@ -361,6 +361,12 @@ namespace BPlus.LiveMap
         {
             Plan plan;
             try { plan = MakePlan(prov, vi); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
+            if (Usage.MegabytesThisMonth >= Config.CapMb)
+            {
+                Say(Ar.T("The map has used its monthly data allowance (") + Usage.MegabytesThisMonth + " MB of " + Config.CapMb + Ar.T(" MB). It will not fetch more this month. You can raise the allowance in BPGMAPSET, or keep what is already captured in the drawing."), true);
+                On = false; Config.Enabled = false; RemoveTransient();
+                return;
+            }
             if (Config.UseEsri && string.IsNullOrEmpty(KeyStore.GetEsri())) { Say(Ar.T("No Esri key is saved yet. Run BPGMAPSET and paste your Esri key."), true); try { System.Windows.Forms.MessageBox.Show(Ar.T("No Esri key is saved, so the live map was turned off. Open Settings > Live map source and key and paste your Esri key."), Ar.T("B+ CAD Tools - Live Map")); } catch { } On = false; Config.Enabled = false; RemoveTransient(); return; }
             if (!Config.UseEsri && Config.UseOwnKey && string.IsNullOrEmpty(KeyStore.Get())) { Say(Ar.T("No Google API key is saved yet. Run BPGMAPSET and paste your key."), true); try { System.Windows.Forms.MessageBox.Show(Ar.T("No Google key is saved, so the live map was turned off. Open Settings > Live Map settings and Google key and paste your key."), Ar.T("B+ CAD Tools - Live Map")); } catch { } On = false; Config.Enabled = false; RemoveTransient(); return; }
             if (_current != null && _current.Cts != null) _current.Cts.Cancel();
@@ -606,7 +612,7 @@ namespace BPlus.LiveMap
                 if (prov == null) { Say("No coordinate system.", true); return; }
                 var plan = MakePlan(prov, vi);
                 var sb = new System.Text.StringBuilder();
-                sb.Append("Plugin " + App.Version + " | ");
+                sb.Append("Plugin " + App.Version + " | map data " + Usage.MegabytesThisMonth + " of " + Config.CapMb + " MB this month | ");
                 sb.Append("picture route " + (MapImages.Active ? "image on " + MapImages.LayerName : "not drawn yet") + ", map pictures in this drawing " + MapImages.CountIn(doc) + " | ");
                 sb.Append("Source " + (Config.UseEsri ? "Esri" : "Google") + ", type " + plan.Kind + ", max zoom " + Client.MaxZoom + " | ");
                 sb.Append("CS " + prov.Description + " from " + prov.Source + " | ");

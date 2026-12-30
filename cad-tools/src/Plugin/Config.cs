@@ -14,6 +14,9 @@ namespace BPlus.LiveMap
         }
         public static int OpacityPercent { get { int v = F.GetInt("opacity", 100); return v < 10 ? 10 : v > 100 ? 100 : v; } set { F.Set("opacity", value); F.Save(); } }
         public static int WarnAt { get { return F.GetInt("warnAt", 50000); } set { F.Set("warnAt", value); F.Save(); } }
+
+        /// <summary>Map data allowed per calendar month, in megabytes. Reached, the map stops fetching and says so.</summary>
+        public static int CapMb { get { int v = F.GetInt("capMb", 40); return v < 1 ? 1 : v > 5000 ? 5000 : v; } set { F.Set("capMb", value); F.Save(); } }
         /// <summary>Image rows are handed to AutoCAD bottom row first unless this is turned off (BPGMAPFLIP).</summary>
         public static bool FlipRows { get { return F.GetInt("flipRows", 1) == 1; } set { F.Set("flipRows", value ? 1 : 0); F.Save(); } }
         /// <summary>One-time clean-up he asked for: the old map settings (the Google key, the shared-server mode) are dropped,

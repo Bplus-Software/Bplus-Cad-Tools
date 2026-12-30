@@ -15,7 +15,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.63-experimental";
+        public static string Version = "0.4.64-experimental";
         public void Initialize()
         {
             try
@@ -199,6 +199,7 @@ namespace BPlus.LiveMap
                 ed.WriteMessage(Ar.T("\nPlan view      : ") + (prob == null ? Ar.T("yes") : "no - " + prob));
                 ed.WriteMessage(Ar.T("\nLive map       : ") + (Engine.On ? "on" : Ar.T("off")));
                 ed.WriteMessage(Ar.T("\nRequests/month : ") + Engine.Usage.ThisMonth);
+                ed.WriteMessage(Ar.T("\nMap data       : ") + Engine.Usage.MegabytesThisMonth + " MB" + Ar.T(" of ") + Config.CapMb + Ar.T(" MB this month"));
                 try
                 {
                     var names = new List<string>();

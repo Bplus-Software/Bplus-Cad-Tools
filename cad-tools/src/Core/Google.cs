@@ -122,6 +122,7 @@ namespace BPlus.LiveMap.Core
                 return new TileResult { StatusCode = (int)resp.StatusCode, Error = Explain((int)resp.StatusCode, b) };
             }
             byte[] data = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                if (data != null) _usage.AddBytes(data.Length);
             string cc = resp.Headers.CacheControl != null ? resp.Headers.CacheControl.ToString() : null;
             _cache.Put(Key(kind, id), data, cc);
             return new TileResult { Data = data, CacheControl = cc, StatusCode = 200 };
