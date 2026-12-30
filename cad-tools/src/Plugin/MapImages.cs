@@ -51,8 +51,11 @@ namespace BPlus.LiveMap
             return path;
         }
 
-        /// <summary>Turns prepared pixels back into a PNG file body, for the fallback path that writes images to disk.</summary>
-        public static byte[] EncodePng(PreparedTile tile)
+        /// <summary>Turns prepared pixels back into a PNG file body, with the map source's attribution written into the
+        /// picture itself: a saved or captured map leaves the add-in as a finished picture, and the source must travel with it.</summary>
+        public static byte[] EncodePng(PreparedTile tile) { return EncodePng(tile, null); }
+
+        public static byte[] EncodePng(PreparedTile tile, string attribution)
         {
             try
             {
@@ -61,10 +64,31 @@ namespace BPlus.LiveMap
                     var data = bmp.LockBits(new Rectangle(0, 0, tile.Width, tile.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
                     try { System.Runtime.InteropServices.Marshal.Copy(tile.Pixels, 0, data.Scan0, tile.Pixels.Length); }
                     finally { bmp.UnlockBits(data); }
+                    if (!string.IsNullOrEmpty(attribution)) DrawAttribution(bmp, attribution);
                     using (var ms = new MemoryStream()) { bmp.Save(ms, ImageFormat.Png); return ms.ToArray(); }
                 }
             }
             catch (Exception e) { Log.Write("Tile could not be re-encoded: " + e.Message); return null; }
+        }
+
+        /// <summary>The attribution line in the bottom-left corner of the picture, on a dark strip so it stays readable on
+        /// light and dark imagery.</summary>
+        static void DrawAttribution(Bitmap bmp, string text)
+        {
+            try
+            {
+                float size = Math.Max(10f, Math.Min(bmp.Width, bmp.Height) / 55f);
+                using (var font = new System.Drawing.Font("Arial", size, System.Drawing.FontStyle.Regular, GraphicsUnit.Pixel))
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+                    var measured = g.MeasureString(text, font);
+                    float w = Math.Min(bmp.Width, measured.Width + size), h = measured.Height + size * 0.4f;
+                    using (var bar = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) g.FillRectangle(bar, 0, bmp.Height - h, w, h);
+                    using (var ink = new SolidBrush(Color.FromArgb(240, 255, 255, 255))) g.DrawString(text, font, ink, size * 0.4f, bmp.Height - h + size * 0.2f);
+                }
+            }
+            catch (Exception e) { Log.Write("Attribution could not be drawn into the picture: " + e.Message); }
         }
 
         /// <summary>Erases every image this add-in placed. Safe to call when there is nothing there.</summary>

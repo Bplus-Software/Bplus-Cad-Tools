@@ -437,6 +437,13 @@ namespace BPlus.LiveMap
             catch (Exception e) { Say("Could not capture the map: " + e.Message, true); }
         }
 
+        /// <summary>The line written into every saved or captured map picture: the source must travel with the picture.</summary>
+        static string AttributionLine()
+        {
+            try { string cr = Client.Copyright; return Client.Attribution + (string.IsNullOrEmpty(cr) ? "" : "  |  " + cr); }
+            catch { return "Powered by Esri"; }
+        }
+
         static void PlaceCapture(Document doc, Plan plan, Fetched f)
         {
             try
@@ -446,7 +453,7 @@ namespace BPlus.LiveMap
                     Say(f != null && !string.IsNullOrEmpty(f.Error) ? f.Error : Ar.T("Nothing to capture: no map picture came back."), true);
                     return;
                 }
-                byte[] png = MapImages.EncodePng(new PreparedTile { Pixels = f.Image, Width = plan.ImageWidth, Height = plan.ImageHeight });
+                byte[] png = MapImages.EncodePng(new PreparedTile { Pixels = f.Image, Width = plan.ImageWidth, Height = plan.ImageHeight }, AttributionLine());
                 bool ok = MapImages.AddCapture(doc, png, plan.ImageOrigin, plan.ImageU, plan.ImageV);
                 Say(ok
                     ? Ar.T("The map view is now in the drawing: it opens without internet and it plots. Turn the live map off to see it on its own.")
@@ -472,7 +479,7 @@ namespace BPlus.LiveMap
                 bool drawn = false;
                 try
                 {
-                    byte[] png = MapImages.EncodePng(prepared);
+                    byte[] png = MapImages.EncodePng(prepared, AttributionLine());
                     drawn = MapImages.ShowMap(idoc, png, plan.ImageOrigin, plan.ImageU, plan.ImageV);
                 }
                 catch (Exception ie) { Log.Write("Image drawing failed: " + ie.Message); }

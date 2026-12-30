@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("BPlus.CadTools")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("0.4.60.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.4.60-experimental+17e8effc849d0004ffe4f92d37381d92d3dd8f19")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.4.60-experimental+dce5c711b078661f9924d2df422a1de38f3d826e")]
 [assembly: System.Reflection.AssemblyProductAttribute("BPlus.CadTools")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BPlus.CadTools")]
 [assembly: System.Reflection.AssemblyVersionAttribute("0.4.60.0")]
