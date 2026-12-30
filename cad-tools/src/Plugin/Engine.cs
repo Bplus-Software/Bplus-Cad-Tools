@@ -91,12 +91,11 @@ namespace BPlus.LiveMap
 
         public static void Shutdown() { try { AcApp.Idle -= OnIdle; SetOn(false); } catch { } }
 
-        // ---------- keep the map picture out of the saved drawing ----------
+        // ---------- keep the map picture with the drawing ----------
         static readonly HashSet<Document> _saveHooked = new HashSet<Document>();
-        static bool _mapImageHeldForSave;
 
-        /// <summary>Watches the save commands of this drawing: the map picture is taken out before SAVE / QSAVE / SAVEAS and
-        /// put back when the command ends, so the drawing is saved without it and the map is back on screen a moment later.</summary>
+        /// <summary>Watches the save commands of this drawing, so the map picture follows a drawing that has just been saved
+        /// under a name (it is written into the BPLUS_MAP folder next to the drawing).</summary>
         static void HookSave(Document doc)
         {
             if (doc == null) return;
@@ -107,7 +106,7 @@ namespace BPlus.LiveMap
                 doc.CommandEnded += OnCommandEnded;
                 doc.CommandFailed += OnCommandEnded;
                 doc.CommandCancelled += OnCommandEnded;
-                Log.Write("Save commands are watched in " + doc.Name + ": the map picture is taken out before a save.");
+                Log.Write("Save commands are watched in " + doc.Name + ": the map picture stays with the drawing.");
             }
             catch (Exception e) { Log.Write("Save hooks failed: " + e.Message); }
         }
@@ -123,23 +122,15 @@ namespace BPlus.LiveMap
 
         static void OnCommandWillStart(object sender, Autodesk.AutoCAD.ApplicationServices.CommandEventArgs e)
         {
-            if (!IsSaveCommand(e.GlobalCommandName)) return;
-            var doc = sender as Document ?? AcApp.DocumentManager.MdiActiveDocument;
-            try
-            {
-                if (doc == null || !MapImages.Active) return;
-                _mapImageHeldForSave = true;
-                MapImages.Hide(doc);
-                Log.Write("The map picture was taken out of the drawing before saving, and is put back after.");
-            }
-            catch (Exception ex) { Log.Write("Map picture before save: " + ex.Message); }
+            // nothing to do before a save: the map is saved with the drawing on purpose
         }
 
         static void OnCommandEnded(object sender, Autodesk.AutoCAD.ApplicationServices.CommandEventArgs e)
         {
-            if (!IsSaveCommand(e.GlobalCommandName) || !_mapImageHeldForSave) return;
-            _mapImageHeldForSave = false;
-            if (On) RefreshNow();   // the idle handler draws the map again within a moment
+            if (!IsSaveCommand(e.GlobalCommandName)) return;
+            // A drawing that has just been given a name keeps its map in a BPLUS_MAP folder next to it, so the picture is
+            // written again once the save has fixed the drawing's own folder.
+            if (On && MapImages.Active) RefreshNow();
         }
 
         public static CsProvider ProviderFor(Document doc) { CsProvider p; return Providers.TryGetValue(doc.Database, out p) ? p : null; }
@@ -351,57 +342,118 @@ namespace BPlus.LiveMap
             if (_current != null && _current.Cts != null) _current.Cts.Cancel();
             plan.Cts = new CancellationTokenSource(); _current = plan; _busy = true;
             if (!Config.UseEsri && !_warned && Usage.ThisMonth >= Config.WarnAt) { _warned = true; Say("Google tile requests this month: " + Usage.ThisMonth + " (your warning level is " + Config.WarnAt + ").", true); }
-            var ct = plan.Cts.Token; var kind = plan.Kind;
+            var ct = plan.Cts.Token;
             Task.Run(async () =>
             {
-                var got = new Dictionary<TileId, byte[]>(); var overlays = new Dictionary<TileId, byte[]>(); string err = null;
-                try
-                {
-                    await Client.UpdateViewportAsync(kind, plan.Zoom, plan.South, plan.West, plan.North, plan.East, ct).ConfigureAwait(false);
-                    var sem = new SemaphoreSlim(6);
-                    var tasks = plan.Tiles.Select(async t =>
-                    {
-                        await sem.WaitAsync(ct).ConfigureAwait(false);
-                        try
-                        {
-                            var r = await Client.GetTileAsync(kind, t, ct).ConfigureAwait(false);
-                            if (r.Data != null) lock (got) got[t] = r.Data; else if (err == null) err = r.Error;
-                            if (r.Overlay != null) lock (overlays) overlays[t] = r.Overlay;
-                        }
-                        finally { sem.Release(); }
-                    }).ToArray();
-                    await Task.WhenAll(tasks).ConfigureAwait(false);
-                }
+                Fetched f;
+                try { f = await BuildImageAsync(plan, ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) { _ui.Post(_ => { _busy = false; }, null); return; }
-                catch (Exception e) { err = e.Message; }
-
-                // Decode and join here, on this background thread: the drawing thread only hands one finished picture to AutoCAD.
-                var prepared = new Dictionary<TileId, PreparedTile>();
-                foreach (var pair in got)
-                {
-                    if (ct.IsCancellationRequested) return;
-                    byte[] overlay; overlays.TryGetValue(pair.Key, out overlay);
-                    try { prepared[pair.Key] = PlacedTile.Prepare(pair.Value, overlay, plan.Opacity, plan.Flip); }
-                    catch (Exception e) { Log.Write("Tile " + pair.Key + " could not be decoded: " + e.Message); }
-                }
-                byte[] image = null;
-                if (prepared.Count > 0 && plan.ImageWidth > 0 && plan.ImageHeight > 0)
-                {
-                    var patches = new List<TilePatch>();
-                    foreach (var pair in prepared)
-                    {
-                        var t = pair.Key;
-                        patches.Add(new TilePatch
-                        {
-                            Dx = (t.X - plan.GridX0) * TileComposite.TilePixels,
-                            Dy = (plan.GridY1 - t.Y) * TileComposite.TilePixels,   // the picture is laid out from its own bottom row
-                            Pixels = pair.Value.Pixels, Width = pair.Value.Width, Height = pair.Value.Height
-                        });
-                    }
-                    image = TileComposite.Compose(plan.ImageWidth, plan.ImageHeight, patches);
-                }
-                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(plan, image, err); }, null);
+                catch (Exception e) { f = new Fetched { Error = e.Message }; }
+                var got = f;
+                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(plan, got.Image, got.Error); }, null);
             });
+        }
+
+        /// <summary>One view fetched, decoded and joined into a single picture. Runs on a background thread; the drawing thread
+        /// only hands the finished picture to AutoCAD.</summary>
+        sealed class Fetched { public byte[] Image; public string Error; public int Tiles; }
+
+        static async Task<Fetched> BuildImageAsync(Plan plan, CancellationToken ct)
+        {
+            var f = new Fetched();
+            var got = new Dictionary<TileId, byte[]>(); var overlays = new Dictionary<TileId, byte[]>();
+            try
+            {
+                await Client.UpdateViewportAsync(plan.Kind, plan.Zoom, plan.South, plan.West, plan.North, plan.East, ct).ConfigureAwait(false);
+                var sem = new SemaphoreSlim(6);
+                var tasks = plan.Tiles.Select(async t =>
+                {
+                    await sem.WaitAsync(ct).ConfigureAwait(false);
+                    try
+                    {
+                        var r = await Client.GetTileAsync(plan.Kind, t, ct).ConfigureAwait(false);
+                        if (r.Data != null) lock (got) got[t] = r.Data; else if (f.Error == null) f.Error = r.Error;
+                        if (r.Overlay != null) lock (overlays) overlays[t] = r.Overlay;
+                    }
+                    finally { sem.Release(); }
+                }).ToArray();
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception e) { f.Error = e.Message; }
+
+            var prepared = new Dictionary<TileId, PreparedTile>();
+            foreach (var pair in got)
+            {
+                if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+                byte[] overlay; overlays.TryGetValue(pair.Key, out overlay);
+                try { prepared[pair.Key] = PlacedTile.Prepare(pair.Value, overlay, plan.Opacity, plan.Flip); }
+                catch (Exception e) { Log.Write("Tile " + pair.Key + " could not be decoded: " + e.Message); }
+            }
+            f.Tiles = prepared.Count;
+            if (prepared.Count > 0 && plan.ImageWidth > 0 && plan.ImageHeight > 0)
+            {
+                var patches = new List<TilePatch>();
+                foreach (var pair in prepared)
+                {
+                    var t = pair.Key;
+                    patches.Add(new TilePatch
+                    {
+                        Dx = (t.X - plan.GridX0) * TileComposite.TilePixels,
+                        Dy = (plan.GridY1 - t.Y) * TileComposite.TilePixels,   // the picture is laid out from its own bottom row
+                        Pixels = pair.Value.Pixels, Width = pair.Value.Width, Height = pair.Value.Height
+                    });
+                }
+                f.Image = TileComposite.Compose(plan.ImageWidth, plan.ImageHeight, patches);
+            }
+            return f;
+        }
+
+        /// <summary>Fixes the map view that is on screen into the drawing as a picture beside the drawing: it opens without
+        /// internet and it plots, because it sits on its own plotting layer and nothing removes it.</summary>
+        public static void Capture(Document doc)
+        {
+            try
+            {
+                if (doc == null) doc = AcApp.DocumentManager.MdiActiveDocument;
+                if (doc == null) return;
+                string problem; var vi = ReadView(doc, out problem);
+                if (vi == null) { Say(problem ?? "No view.", true); return; }
+                var prov = ProviderFor(doc) ?? EnsureProvider(doc, true);
+                if (prov == null) { Say(Ar.T("This drawing has no coordinate system yet. Run BPGMAPCS to choose one."), true); return; }
+                if (Config.UseEsri && string.IsNullOrEmpty(KeyStore.GetEsri())) { Say(Ar.T("No Esri key is saved yet. Run BPGMAPSET and paste your Esri key."), true); return; }
+                Plan plan;
+                try { plan = MakePlan(prov, vi); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
+                Say(Ar.T("Capturing the map view..."), true);
+                Task.Run(async () =>
+                {
+                    Fetched f;
+                    try { f = await BuildImageAsync(plan, CancellationToken.None).ConfigureAwait(false); }
+                    catch (Exception e) { f = new Fetched { Error = e.Message }; }
+                    var got = f;
+                    _ui.Post(_ => PlaceCapture(doc, plan, got), null);
+                });
+            }
+            catch (Exception e) { Say("Could not capture the map: " + e.Message, true); }
+        }
+
+        static void PlaceCapture(Document doc, Plan plan, Fetched f)
+        {
+            try
+            {
+                if (f == null || f.Image == null)
+                {
+                    Say(f != null && !string.IsNullOrEmpty(f.Error) ? f.Error : Ar.T("Nothing to capture: no map picture came back."), true);
+                    return;
+                }
+                byte[] png = MapImages.EncodePng(new PreparedTile { Pixels = f.Image, Width = plan.ImageWidth, Height = plan.ImageHeight });
+                bool ok = MapImages.AddCapture(doc, png, plan.ImageOrigin, plan.ImageU, plan.ImageV);
+                Say(ok
+                    ? Ar.T("The map view is now in the drawing: it opens without internet and it plots. Turn the live map off to see it on its own.")
+                    : Ar.T("The map could not be captured."), true);
+                if (doc != null) doc.Editor.UpdateScreen();
+            }
+            catch (Exception e) { Say("Could not capture the map: " + e.Message, true); }
         }
 
         static void Apply(Plan plan, byte[] image, string err)
@@ -420,16 +472,15 @@ namespace BPlus.LiveMap
                 bool drawn = false;
                 try
                 {
-                    MapImages.Hide(idoc);
                     byte[] png = MapImages.EncodePng(prepared);
-                    drawn = MapImages.ShowOne(idoc, png, plan.ImageOrigin, plan.ImageU, plan.ImageV, "livemap");
+                    drawn = MapImages.ShowMap(idoc, png, plan.ImageOrigin, plan.ImageU, plan.ImageV);
                 }
                 catch (Exception ie) { Log.Write("Image drawing failed: " + ie.Message); }
                 if (drawn)
                 {
                     EraseMapTransient();
                     ClearTileTest();
-                    if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as a temporary image on layer BPLUS_LIVEMAP: it does not plot, it is taken out before the drawing is saved, and it is removed when the map is turned off."), true); }
+                    if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as an image on layer BPLUS_LIVEMAP and saved with the drawing, in a folder called BPLUS_MAP next to it: it does not plot, and it is removed when the map is turned off."), true); }
                     if (idoc != null) idoc.Editor.UpdateScreen();
                     return;
                 }

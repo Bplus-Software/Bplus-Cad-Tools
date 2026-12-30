@@ -91,6 +91,139 @@ namespace BPlus.LiveMap
             finally { _placed.Clear(); _defs.Clear(); }
         }
 
+        public const string DefName = "BPLUS_LIVEMAP_IMAGE";
+        public const string MapFolderName = "BPLUS_MAP";
+        static readonly HashSet<Document> _adopted = new HashSet<Document>();
+
+        /// <summary>The folder the map picture is kept in: a folder called BPLUS_MAP next to the drawing, so the drawing and
+        /// its map travel together and the map is still there when the drawing is opened again.</summary>
+        public static string MapFolder(Document doc)
+        {
+            string dwg = null;
+            try { dwg = doc == null ? null : doc.Database.Filename; } catch { }
+            string dir = null;
+            try { if (!string.IsNullOrEmpty(dwg)) dir = Path.GetDirectoryName(dwg); } catch { }
+            if (string.IsNullOrEmpty(dir)) dir = Paths.Dir;   // a drawing with no name yet keeps the picture in the add-in folder until it is saved
+            string folder = Path.Combine(dir, MapFolderName);
+            try { Directory.CreateDirectory(folder); } catch (Exception e) { Log.Write("Map folder " + folder + ": " + e.Message); }
+            return folder;
+        }
+
+        /// <summary>Places the whole view as one image on the map layer, sent to the back, and kept with the drawing.</summary>
+        public static bool ShowMap(Document doc, byte[] png, Point3d origin, Vector3d u, Vector3d v)
+        {
+            if (doc == null || png == null) return false;
+            try
+            {
+                string folder = MapFolder(doc);
+                string file = Path.Combine(folder, "livemap.png");
+                File.WriteAllBytes(file, png);
+                Hide(doc);
+                AdoptLeftovers(doc);
+                string relative = Path.Combine(MapFolderName, "livemap.png");
+                var db = doc.Database;
+                using (Lock(doc))
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+                    ObjectId layerId = EnsureLayer(db, tr);
+                    ObjectId dictId = RasterImageDef.GetImageDictionary(db);
+                    if (dictId.IsNull) dictId = RasterImageDef.CreateImageDictionary(db);
+                    var dict = (DBDictionary)tr.GetObject(dictId, OpenMode.ForWrite);
+                    RasterImageDef def;
+                    if (dict.Contains(DefName)) def = (RasterImageDef)tr.GetObject(dict.GetAt(DefName), OpenMode.ForWrite);
+                    else { def = new RasterImageDef(); dict.SetAt(DefName, def); tr.AddNewlyCreatedDBObject(def, true); }
+                    // A relative path keeps the drawing and its map together when the folder is copied or moved.
+                    def.SourceFileName = relative;
+                    try { def.Load(); } catch (Exception e) { Log.Write("Map image load (relative): " + e.Message); }
+                    bool loaded = false; try { loaded = def.IsLoaded; } catch { }
+                    if (!loaded) { def.SourceFileName = file; try { def.Load(); } catch (Exception e) { Log.Write("Map image load (full path): " + e.Message); } }
+                    var img = new RasterImage { ImageDefId = def.ObjectId, ShowImage = true, Orientation = new CoordinateSystem3d(origin, u, v), LayerId = layerId };
+                    btr.AppendEntity(img);
+                    tr.AddNewlyCreatedDBObject(img, true);
+                    SendToBack(tr, btr, img.ObjectId);
+                    _placed.Add(img.ObjectId);
+                    tr.Commit();
+                }
+                return true;
+            }
+            catch (Exception e) { Log.Write("Map image failed: " + e.GetType().Name + ": " + e.Message); return false; }
+        }
+
+        public const string CaptureLayerName = "BPLUS_MAPCAPTURE";
+
+        /// <summary>Fixes the map view in the drawing for good: its own picture beside the drawing, on a layer that plots, and
+        /// nothing here removes it. It opens without internet because the picture is a file next to the drawing.</summary>
+        public static bool AddCapture(Document doc, byte[] png, Point3d origin, Vector3d u, Vector3d v)
+        {
+            if (doc == null || png == null) return false;
+            try
+            {
+                string folder = MapFolder(doc);
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                string name = "capture-" + stamp + ".png";
+                File.WriteAllBytes(Path.Combine(folder, name), png);
+                string relative = Path.Combine(MapFolderName, name);
+                var db = doc.Database;
+                using (Lock(doc))
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+                    ObjectId layerId = EnsureLayer(db, tr, CaptureLayerName, true);
+                    ObjectId dictId = RasterImageDef.GetImageDictionary(db);
+                    if (dictId.IsNull) dictId = RasterImageDef.CreateImageDictionary(db);
+                    var dict = (DBDictionary)tr.GetObject(dictId, OpenMode.ForWrite);
+                    string defName = "BPLUS_MAPCAPTURE_" + stamp;
+                    var def = new RasterImageDef { SourceFileName = relative };
+                    dict.SetAt(defName, def);
+                    tr.AddNewlyCreatedDBObject(def, true);
+                    try { def.Load(); } catch (Exception e) { Log.Write("Capture load (relative): " + e.Message); }
+                    bool loaded = false; try { loaded = def.IsLoaded; } catch { }
+                    if (!loaded) { def.SourceFileName = Path.Combine(folder, name); try { def.Load(); } catch (Exception e) { Log.Write("Capture load (full path): " + e.Message); } }
+                    var img = new RasterImage { ImageDefId = def.ObjectId, ShowImage = true, Orientation = new CoordinateSystem3d(origin, u, v), LayerId = layerId };
+                    btr.AppendEntity(img);
+                    tr.AddNewlyCreatedDBObject(img, true);
+                    SendToBack(tr, btr, img.ObjectId);
+                    tr.Commit();   // deliberately not tracked: turning the live map off must not remove a capture
+                }
+                return true;
+            }
+            catch (Exception e) { Log.Write("Map capture failed: " + e.GetType().Name + ": " + e.Message); return false; }
+        }
+
+        /// <summary>Removes a map picture left in the drawing by an earlier session, so a fresh one does not sit on top of it.</summary>
+        static void AdoptLeftovers(Document doc)
+        {
+            try
+            {
+                if (doc == null) return;
+                if (!_adopted.Add(doc)) return;
+                using (Lock(doc))
+                using (var tr = doc.Database.TransactionManager.StartTransaction())
+                {
+                    var lt = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
+                    if (!lt.Has(LayerName)) return;
+                    ObjectId layerId = lt[LayerName];
+                    var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                    var ids = new List<ObjectId>();
+                    foreach (ObjectId id in btr)
+                    {
+                        var img = tr.GetObject(id, OpenMode.ForRead, false) as RasterImage;
+                        if (img == null || img.LayerId != layerId) continue;
+                        ids.Add(id);
+                    }
+                    int n = 0;
+                    foreach (var id in ids) { try { var e = tr.GetObject(id, OpenMode.ForWrite); e.Erase(); n++; } catch { } }
+                    tr.Commit();
+                    if (n > 0) Log.Write("Removed " + n + " map image(s) left in the drawing by an earlier session.");
+                }
+            }
+            catch (Exception e) { Log.Write("Old map images: " + e.Message); }
+        }
+
         /// <summary>Places one image file at a given origin and axes: used by the test card when transients are refused.</summary>
         public static bool ShowOne(Document doc, byte[] png, Point3d origin, Vector3d u, Vector3d v, string name)
         {
@@ -144,13 +277,16 @@ namespace BPlus.LiveMap
             return doc.LockDocument();
         }
 
-        static ObjectId EnsureLayer(Database db, Transaction tr)
+        static ObjectId EnsureLayer(Database db, Transaction tr) { return EnsureLayer(db, tr, LayerName, false); }
+
+        /// <summary>The map layer does not plot; the capture layer does, so a captured map comes out in the print.</summary>
+        static ObjectId EnsureLayer(Database db, Transaction tr, string name, bool plottable)
         {
             var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
-            if (lt.Has(LayerName)) return lt[LayerName];
+            if (lt.Has(name)) return lt[name];
             lt.UpgradeOpen();
-            var ltr = new LayerTableRecord { Name = LayerName, Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 8) };
-            try { ltr.IsPlottable = false; } catch { }
+            var ltr = new LayerTableRecord { Name = name, Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 8) };
+            try { ltr.IsPlottable = plottable; } catch { }
             var id = lt.Add(ltr);
             tr.AddNewlyCreatedDBObject(ltr, true);
             return id;
