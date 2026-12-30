@@ -213,7 +213,11 @@ namespace BPlus.LiveMap
                 string cmd = _cmd;
                 if (cmd == null) { var b = p as RibbonButton; cmd = b != null ? b.CommandParameter as string : null; }
                 if (cmd == null) { Log.Write("Ribbon click with no command."); return; }
-                var d = AcApp.DocumentManager.MdiActiveDocument; if (d != null) d.SendStringToExecute(cmd, true, false, false);
+                var d = AcApp.DocumentManager.MdiActiveDocument;
+                if (d != null) { d.SendStringToExecute(cmd, true, false, false); return; }
+                // no drawing open: the few commands that need none still run, the rest do nothing (they need a drawing)
+                try { if (!Commands.RunWithoutDocument(cmd)) Log.Write("No drawing is open, so " + cmd.Trim() + " needs one."); }
+                catch (Exception e) { Log.Write("Ribbon click with no drawing: " + e.Message); }
             }
         }
 

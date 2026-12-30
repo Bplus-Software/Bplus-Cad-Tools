@@ -275,9 +275,10 @@ namespace BPlus.LiveMap
 {
     public partial class Commands
     {
-        [CommandMethod("BPSETTINGS")] public static void GeneralSet() { Guard("BPSETTINGS", GeneralSettings.Show); }
+        // Session commands: these work with no drawing open, which is when every document command is greyed out.
+        [CommandMethod("BPSETTINGS", CommandFlags.Session)] public static void GeneralSet() { Guard("BPSETTINGS", GeneralSettings.Show); }
         [CommandMethod("BPUPDATE", CommandFlags.Session)] public static void Update() { Guard("BPUPDATE", UpdateCheck.Manual); }
-        [CommandMethod("BPABOUT")]
+        [CommandMethod("BPABOUT", CommandFlags.Session)]
         public static void About()
         {
             Guard("BPABOUT", () => AboutUi.Show());

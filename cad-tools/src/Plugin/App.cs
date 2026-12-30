@@ -15,7 +15,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.66-experimental";
+        public static string Version = "0.4.67-experimental";
         public void Initialize()
         {
             try
@@ -43,6 +43,19 @@ namespace BPlus.LiveMap
             catch (Exception e) { LastError = name + ": " + e.Message; Log.Write(name + " failed: " + e); try { AcApp.DocumentManager.MdiActiveDocument.Editor.WriteMessage("\n[BPlus map] " + name + " failed: " + e.Message + " (details in " + Paths.LogFile + ")\n"); } catch { } }
         }
         static Document Doc { get { return AcApp.DocumentManager.MdiActiveDocument; } }
+
+        /// <summary>Runs a command that needs no drawing, for the ribbon: with no drawing open the ribbon cannot send a command
+        /// to an editor, and AutoCAD greys out every document command, which used to take Settings, Updates and About with it.</summary>
+        public static bool RunWithoutDocument(string command)
+        {
+            switch ((command ?? "").Trim().TrimStart('_', '-', '.').ToUpperInvariant())
+            {
+                case "BPSETTINGS": GeneralSet(); return true;
+                case "BPUPDATE": Update(); return true;
+                case "BPABOUT": About(); return true;
+                default: return false;
+            }
+        }
 
         [CommandMethod("BPGMAP")]
         public static void Toggle() { Guard("BPGMAP", () => { if (Engine.On) Off(); else On(); }); }
