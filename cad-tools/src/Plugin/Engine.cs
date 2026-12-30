@@ -82,14 +82,13 @@ namespace BPlus.LiveMap
         {
             _ui = SynchronizationContext.Current ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();
             _mainThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;   // never the default context: it would run Apply on a pool thread
-            AcApp.Idle += OnIdle;
             AcApp.DocumentManager.DocumentActivated += (s, e) => { _renderedSig = ""; _sig = ""; HookSave(AcApp.DocumentManager.MdiActiveDocument); };
             // The map is a real image while it is on. It is taken out just before a save and put back just after, so it is
             // never stored in his drawing.
             HookSave(AcApp.DocumentManager.MdiActiveDocument);
         }
 
-        public static void Shutdown() { try { AcApp.Idle -= OnIdle; SetOn(false); } catch { } }
+        public static void Shutdown() { try { SetOn(false); } catch { } }
 
         // ---------- keep the map picture with the drawing ----------
         static readonly HashSet<Document> _saveHooked = new HashSet<Document>();
@@ -130,7 +129,7 @@ namespace BPlus.LiveMap
             if (!IsSaveCommand(e.GlobalCommandName)) return;
             // A drawing that has just been given a name keeps its map in a BPLUS_MAP folder next to it, so the picture is
             // written again once the save has fixed the drawing's own folder.
-            if (On && MapImages.Active) RefreshNow();
+            if (On && MapImages.Active) DrawOnce();
         }
 
         public static CsProvider ProviderFor(Document doc) { CsProvider p; return Providers.TryGetValue(doc.Database, out p) ? p : null; }
@@ -162,7 +161,7 @@ namespace BPlus.LiveMap
                 ClearTileTest();
                 try { MapImages.Hide(AcApp.DocumentManager.MdiActiveDocument); } catch { }
             }
-            else { _renderedSig = ""; _sig = ""; _transientTries = 0; _errShown = false; }
+            else { _renderedSig = ""; _sig = ""; _transientTries = 0; _errShown = false; DrawOnce(); }
         }
 
         // Picture memory is handed to AutoCAD as a raw pointer. It is freed one update later, never in the same call that replaces or erases it.
@@ -239,26 +238,29 @@ namespace BPlus.LiveMap
             Log.Write(msg);
         }
 
-        static void OnIdle(object sender, EventArgs e)
+        /// <summary>Draws the map once for the view as it is now. There is no automatic redraw: the map is a picture that stays
+        /// where it was drawn until it is asked for again, so nothing can stack up while panning or zooming.</summary>
+        public static void DrawOnce()
         {
-            if (!On || _busy) return;
+            if (_busy) return;
             try
             {
                 var doc = AcApp.DocumentManager.MdiActiveDocument; if (doc == null) return;
-                var prov = ProviderFor(doc) ?? EnsureProvider(doc, false); if (prov == null) { Say("This drawing has no coordinate system yet. Run BPGMAPCS to choose one."); return; }
+                var prov = ProviderFor(doc) ?? EnsureProvider(doc, false);
+                if (prov == null) { Say("This drawing has no coordinate system yet. Run BPGMAPCS to choose one.", true); return; }
                 string problem; var vi = ReadView(doc, out problem);
-                if (vi == null) { if (problem != null) Say(problem); return; }
-                if (vi.Signature != _sig) { _sig = vi.Signature; _changedAt = DateTime.Now; return; }
-                if (vi.Signature == _renderedSig || (DateTime.Now - _changedAt).TotalMilliseconds < 350) return;
-                _renderedSig = vi.Signature;
+                if (vi == null) { Say(problem ?? "No view.", true); return; }
+                _sig = vi.Signature; _renderedSig = vi.Signature; _changedAt = DateTime.Now;
                 Refresh(doc, prov, vi);
             }
-            catch (Exception ex) { Log.Write("Idle: " + ex); Say("Problem while updating the map: " + ex.Message); }
+            catch (Exception ex) { Log.Write("Draw once: " + ex); Say("Problem while drawing the map: " + ex.Message, true); }
         }
 
+        /// <summary>Draws the map again for the current view. Used by BPGMAPREFRESH and after a save.</summary>
         public static void RefreshNow()
         {
             _renderedSig = ""; _sig = "";
+            DrawOnce();
         }
 
         // ---------- plan (UI thread) ----------
@@ -387,20 +389,26 @@ namespace BPlus.LiveMap
             {
                 if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
                 byte[] overlay; overlays.TryGetValue(pair.Key, out overlay);
-                try { prepared[pair.Key] = PlacedTile.Prepare(pair.Value, overlay, plan.Opacity, plan.Flip); }
+                try { prepared[pair.Key] = PlacedTile.Prepare(pair.Value, overlay, plan.Opacity, false); }   // upright: the picture is written to a file
                 catch (Exception e) { Log.Write("Tile " + pair.Key + " could not be decoded: " + e.Message); }
             }
             f.Tiles = prepared.Count;
             if (prepared.Count > 0 && plan.ImageWidth > 0 && plan.ImageHeight > 0)
             {
+                // Row 0 of the picture is the northern edge, because the picture is written to a file and AutoCAD draws an image
+                // file upright. Stacking the tiles from the bottom row instead put every row where another row belonged: that is
+                // what the bands were, and it is reproduced in /workspace/repro-map.py against real Esri tiles for his area.
                 var patches = new List<TilePatch>();
+                int cell = 0;
+                foreach (var pair in prepared) if (pair.Value.Width > cell) cell = pair.Value.Width;   // 256 normally, never assumed
+                if (cell <= 0) cell = TileComposite.TilePixels;
                 foreach (var pair in prepared)
                 {
                     var t = pair.Key;
                     patches.Add(new TilePatch
                     {
-                        Dx = (t.X - plan.GridX0) * TileComposite.TilePixels,
-                        Dy = (plan.GridY1 - t.Y) * TileComposite.TilePixels,   // the picture is laid out from its own bottom row
+                        Dx = (t.X - plan.GridX0) * cell,
+                        Dy = (t.Y - plan.GridY0) * cell,
                         Pixels = pair.Value.Pixels, Width = pair.Value.Width, Height = pair.Value.Height
                     });
                 }
@@ -489,11 +497,13 @@ namespace BPlus.LiveMap
                     ClearTileTest();
                     if (MapImages.DrawOrderFailed) { MapImages.DrawOrderFailed = false; Say(Ar.T("The map picture is in the drawing but it could not be put behind your drawing: run BPMAPINFO and send me the line. Turning the live map off still removes it."), true); }
                     if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as an image on layer BPLUS_LIVEMAP and saved with the drawing, in a folder called BPLUS_MAP next to it: it does not plot, and it is removed when the map is turned off."), true); }
-                    if (idoc != null) idoc.Editor.UpdateScreen();
+                    if (idoc != null) { try { idoc.Editor.Regen(); } catch { } idoc.Editor.UpdateScreen(); }
                     return;
                 }
 
-                var fresh = PlacedTile.FromPrepared(prepared, plan.ImageOrigin, plan.ImageU, plan.ImageV);
+                byte[] shown = plan.Flip ? Core.TilePixels.FlipRows(image, plan.ImageWidth, plan.ImageHeight) : image;
+                if (shown == null) shown = image;
+                var fresh = PlacedTile.FromPrepared(new PreparedTile { Pixels = shown, Width = plan.ImageWidth, Height = plan.ImageHeight }, plan.ImageOrigin, plan.ImageU, plan.ImageV);
                 EraseMapTransient();
                 ClearTileTest();
                 _drawable = new MapDrawable();
@@ -521,7 +531,7 @@ namespace BPlus.LiveMap
                     return;
                 }
                 if (err != null) Say("Some tiles failed: " + err);
-                var dd = AcApp.DocumentManager.MdiActiveDocument; if (dd != null) dd.Editor.UpdateScreen();
+                var dd = AcApp.DocumentManager.MdiActiveDocument; if (dd != null) { try { dd.Editor.Regen(); } catch { } dd.Editor.UpdateScreen(); }
             }
             catch (Exception e) { Log.Write("Apply: " + e); Say("Could not draw the map: " + e.Message, true); }
         }

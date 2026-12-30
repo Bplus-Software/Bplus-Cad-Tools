@@ -173,15 +173,19 @@ namespace BPlus.LiveMap
         public static bool ShowMap(Document doc, byte[] png, Point3d origin, Vector3d u, Vector3d v)
         {
             if (doc == null || png == null) return false;
+            string folder = null, file = null;
             try
             {
-                string folder = MapFolder(doc);
-                string file = Path.Combine(folder, "livemap.png");
-                File.WriteAllBytes(file, png);
+                folder = MapFolder(doc);
+                // A fresh file name every time. AutoCAD keeps a loaded picture's file open, so writing the same name again
+                // fails with a sharing violation and the map silently fell back to drawing on top of the drawing.
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+                string name = "livemap-" + stamp + ".png";
+                file = Path.Combine(folder, name);
+                string relative = Path.Combine(MapFolderName, name);
+                var db = doc.Database;
                 Hide(doc);
                 PurgeMapLayer(doc);
-                string relative = Path.Combine(MapFolderName, "livemap.png");
-                var db = doc.Database;
                 using (Lock(doc))
                 using (var tr = db.TransactionManager.StartTransaction())
                 {
@@ -194,11 +198,12 @@ namespace BPlus.LiveMap
                     RasterImageDef def;
                     if (dict.Contains(DefName)) def = (RasterImageDef)tr.GetObject(dict.GetAt(DefName), OpenMode.ForWrite);
                     else { def = new RasterImageDef(); dict.SetAt(DefName, def); tr.AddNewlyCreatedDBObject(def, true); }
-                    // A relative path keeps the drawing and its map together when the folder is copied or moved.
-                    def.SourceFileName = relative;
-                    try { def.Load(); } catch (Exception e) { Log.Write("Map image load (relative): " + e.Message); }
+                    try { def.Unload(true); } catch (Exception e) { Log.Write("Old map picture could not be unloaded: " + e.Message); }
+                    File.WriteAllBytes(file, png);
+                    def.SourceFileName = relative;   // a relative path keeps the drawing and its map together
+                    try { def.Load(); } catch (Exception e) { Log.Write("Map picture load (relative): " + e.Message); }
                     bool loaded = false; try { loaded = def.IsLoaded; } catch { }
-                    if (!loaded) { def.SourceFileName = file; try { def.Load(); } catch (Exception e) { Log.Write("Map image load (full path): " + e.Message); } }
+                    if (!loaded) { def.SourceFileName = file; try { def.Load(); } catch (Exception e) { Log.Write("Map picture load (full path): " + e.Message); } }
                     var img = new RasterImage { ImageDefId = def.ObjectId, ShowImage = true, Orientation = new CoordinateSystem3d(origin, u, v), LayerId = layerId };
                     btr.AppendEntity(img);
                     tr.AddNewlyCreatedDBObject(img, true);
@@ -206,9 +211,25 @@ namespace BPlus.LiveMap
                     Placed(db).Add(img.ObjectId);
                     tr.Commit();
                 }
+                DeleteOldPictures(folder, file);
                 return true;
             }
-            catch (Exception e) { Log.Write("Map image failed: " + e.GetType().Name + ": " + e.Message); return false; }
+            catch (Exception e) { Log.Write("Map picture failed (" + (file ?? "?") + "): " + e.GetType().Name + ": " + e.Message); return false; }
+        }
+
+        /// <summary>Removes earlier map pictures from the folder, keeping the one in use. Best effort: a file AutoCAD still
+        /// holds open is simply left for the next draw.</summary>
+        static void DeleteOldPictures(string folder, string keep)
+        {
+            try
+            {
+                foreach (var f in Directory.GetFiles(folder, "livemap-*.png"))
+                {
+                    if (string.Equals(f, keep, StringComparison.OrdinalIgnoreCase)) continue;
+                    try { File.Delete(f); } catch { }
+                }
+            }
+            catch (Exception e) { Log.Write("Old map pictures could not be tidied: " + e.Message); }
         }
 
         public const string CaptureLayerName = "BPLUS_MAPCAPTURE";

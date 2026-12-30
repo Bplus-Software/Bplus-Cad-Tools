@@ -58,6 +58,18 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void AWholePictureFlipsWithoutMovingItsRows()
+        {
+            var src = new byte[] { 1, 1, 1, 255, 2, 2, 2, 255, 3, 3, 3, 255, 4, 4, 4, 255 };   // 2 x 2, row 0 then row 1
+            var flip = TilePixels.FlipRows(src, 2, 2);
+            Assert.Equal(new byte[] { 3, 3, 3, 255, 4, 4, 4, 255, 1, 1, 1, 255, 2, 2, 2, 255 }, flip);
+            Assert.Equal(src, TilePixels.FlipRows(flip, 2, 2));
+            Assert.Null(TilePixels.FlipRows(null, 2, 2));
+            Assert.Null(TilePixels.FlipRows(new byte[4], 0, 2));
+            Assert.Null(TilePixels.FlipRows(new byte[4], 2, 2));
+        }
+
+        [Fact]
         public void ABadPatchOrSizeIsIgnoredRatherThanThrown()
         {
             Assert.Null(TileComposite.Compose(0, 4, null));

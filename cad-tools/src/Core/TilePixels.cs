@@ -33,5 +33,17 @@ namespace BPlus.LiveMap.Core
             }
             return outBuf;
         }
+
+        /// <summary>Returns the same picture with its rows reversed. Used for the on-screen graphic, which reads the first row
+        /// as the bottom; the picture written to a file is already the right way up and must not be flipped.</summary>
+        public static byte[] FlipRows(byte[] bgra, int width, int height)
+        {
+            if (bgra == null || width <= 0 || height <= 0) return null;
+            int stride = width * 4;
+            if (bgra.Length < stride * height) return null;
+            var outBuf = new byte[stride * height];
+            for (int y = 0; y < height; y++) Buffer.BlockCopy(bgra, y * stride, outBuf, (height - 1 - y) * stride, stride);
+            return outBuf;
+        }
     }
 }
