@@ -91,57 +91,6 @@ namespace BPlus.LiveMap
             finally { _placed.Clear(); _defs.Clear(); }
         }
 
-        /// <summary>Places the tiles as raster images. One image per tile, so the geometry matches the transient path exactly.</summary>
-        public static bool Show(Document doc, Plan plan, Dictionary<TileId, byte[]> tiles, Dictionary<TileId, byte[]> overlays)
-        {
-            if (doc == null || tiles.Count == 0) return false;
-            Hide(doc);
-            try
-            {
-                var db = doc.Database;
-                using (doc.LockDocument())
-                using (var tr = db.TransactionManager.StartTransaction())
-                {
-                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
-                    ObjectId layerId = EnsureLayer(db, tr);
-                    ObjectId dictId = RasterImageDef.GetImageDictionary(db);
-                    if (dictId.IsNull) dictId = RasterImageDef.CreateImageDictionary(db);
-                    var dict = (DBDictionary)tr.GetObject(dictId, OpenMode.ForWrite);
-                    int n = 0;
-                    foreach (var pair in tiles)
-                    {
-                        Tuple<Point3d, Vector3d, Vector3d> place;
-                        if (!plan.Place.TryGetValue(pair.Key, out place)) continue;
-                        byte[] overlay; overlays.TryGetValue(pair.Key, out overlay);
-                        string path = WriteTile(plan.Kind, pair.Key, pair.Value, overlay);
-                        if (!File.Exists(path)) continue;
-                        var def = new RasterImageDef { SourceFileName = path };
-                        try { def.Load(); } catch (Exception e) { Log.Write("Image definition load failed: " + e.Message); }
-                        string name = "BPLUS_" + plan.Kind + "_" + pair.Key.Z + "_" + pair.Key.X + "_" + pair.Key.Y + "_" + DateTime.Now.Ticks;
-                        dict.SetAt(name, def);
-                        tr.AddNewlyCreatedDBObject(def, true);
-                        var img = new RasterImage
-                        {
-                            ImageDefId = def.ObjectId,
-                            ShowImage = true,
-                            Orientation = new CoordinateSystem3d(place.Item1, place.Item2, place.Item3),
-                            LayerId = layerId
-                        };
-                        btr.AppendEntity(img);
-                        tr.AddNewlyCreatedDBObject(img, true);
-                        RasterImage.EnableReactors(false);
-                        _placed.Add(img.ObjectId); _defs.Add(def.ObjectId);
-                        n++;
-                    }
-                    tr.Commit();
-                    Log.Write("Map drawn as " + n + " raster image(s) on layer " + LayerName + ".");
-                    return n > 0;
-                }
-            }
-            catch (Exception e) { Log.Write("Map images failed: " + e.GetType().Name + ": " + e.Message + Environment.NewLine + e.StackTrace); return false; }
-        }
-
         /// <summary>Places one image file at a given origin and axes: used by the test card when transients are refused.</summary>
         public static bool ShowOne(Document doc, byte[] png, Point3d origin, Vector3d u, Vector3d v, string name)
         {
@@ -167,12 +116,25 @@ namespace BPlus.LiveMap
                     var img = new RasterImage { ImageDefId = def.ObjectId, ShowImage = true, Orientation = new CoordinateSystem3d(origin, u, v), LayerId = layerId };
                     btr.AppendEntity(img);
                     tr.AddNewlyCreatedDBObject(img, true);
+                    SendToBack(tr, btr, img.ObjectId);
                     _placed.Add(img.ObjectId); _defs.Add(def.ObjectId);
                     tr.Commit();
                 }
                 return true;
             }
             catch (Exception e) { Log.Write("Test card image failed: " + e.Message); return false; }
+        }
+
+        /// <summary>Puts the map picture under everything in the drawing: no line, point or label is ever hidden by it.</summary>
+        static void SendToBack(Transaction tr, BlockTableRecord btr, ObjectId id)
+        {
+            try
+            {
+                var dto = (DrawOrderTable)tr.GetObject(btr.DrawOrderTableId, OpenMode.ForWrite);
+                var ids = new ObjectIdCollection(); ids.Add(id);
+                dto.MoveToBottom(ids);
+            }
+            catch (Exception e) { Log.Write("The map image could not be sent to the back: " + e.Message); }
         }
 
         static ObjectId EnsureLayer(Database db, Transaction tr)

@@ -8,11 +8,12 @@ public class RibbonLayoutTests
     public void CommandsAndPanelOrderAreUnchanged()
     {
         var panels = RibbonLayout.Create(s => s);
-        Assert.Equal(new[] { "Points", "Quick design", "Coordinates", "Edit", "Measure", "Quantities", "Plot", "Output", "Settings" }, panels.Select(p => p.Title));
+        Assert.Equal(new[] { "Points", "Quick design", "Coordinates", "Maps", "Edit", "Measure", "Quantities", "Plot", "Output", "Settings" }, panels.Select(p => p.Title));
         string[] expected = {
             "BPIMPORT BPISOLATE BPCONNECT BPVERTS BPCONVPTS BPQAQC BPSHIFT",
             "BPPARKING BPPARKAUTO BPPROFILE BPSECTION BPCONTOUR BPGRID BPAXIS",
             "BPGMAPCS BPCONVCS BPTRAVERSE BPUNITS BPSCALEFACTOR",
+            "BPGMAP BPGMAPSET BPGMAPTYPE BPGMAPOPACITY BPGMAPREFRESH",
             "BPOFFSET BPJOIN BPTRIM BPLABEL BPLEADER BPHATCHMERGE BPHATCHSPLIT",
             "BPAREA BPDIST BPDIMAUTO BPCHAIN BPAREAPTS BPANGLE BPPICK",
             "BPSINKS BPCUTFILL BPLENGTHS", "BPPLOT", "BPEXPORT BPCOORD", "BPSETTINGS BPUPDATE BPABOUT BPCLEAN"

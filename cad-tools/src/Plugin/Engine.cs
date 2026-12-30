@@ -178,7 +178,7 @@ namespace BPlus.LiveMap
             return vi;
         }
 
-        static bool _errShown; static int _transientTries; static int _mainThreadId; static bool _useImages, _imageNotice;
+        static bool _errShown; static int _transientTries; static int _mainThreadId; static bool _imageNotice;
         /// <summary>The first tile failure of the session is worth a dialog: a console line alone is easy to miss and the map just stays empty.</summary>
         static void ShowErrorOnce(string err)
         {
@@ -356,10 +356,31 @@ namespace BPlus.LiveMap
             if (image == null) { if (err != null) { LastError = err; Say(err, true); ShowErrorOnce(err); } return; }
             try
             {
-                // One picture for the whole view. A new drawable every time: replacing the tiles inside the old one leaves the
-                // previous pictures on screen, which is what showed up as bands at different offsets and different zooms.
                 var vi = plan.View;
-                var fresh = PlacedTile.FromPrepared(new PreparedTile { Pixels = image, Width = plan.ImageWidth, Height = plan.ImageHeight }, plan.ImageOrigin, plan.ImageU, plan.ImageV);
+                var prepared = new PreparedTile { Pixels = image, Width = plan.ImageWidth, Height = plan.ImageHeight };
+
+                // The map goes behind the drawing, always: one temporary image on its own non-plotting layer, sent to the bottom
+                // of the draw order, so no line, point or label of his is ever hidden by it. A transient can only draw on top,
+                // so it is kept as the fallback for a window that refuses the image.
+                var idoc = AcApp.DocumentManager.MdiActiveDocument;
+                bool drawn = false;
+                try
+                {
+                    MapImages.Hide(idoc);
+                    byte[] png = MapImages.EncodePng(prepared);
+                    drawn = MapImages.ShowOne(idoc, png, plan.ImageOrigin, plan.ImageU, plan.ImageV, "livemap");
+                }
+                catch (Exception ie) { Log.Write("Image drawing failed: " + ie.Message); }
+                if (drawn)
+                {
+                    EraseMapTransient();
+                    ClearTileTest();
+                    if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as a temporary image on layer BPLUS_LIVEMAP: it does not plot, and it is removed when the map is turned off."), true); }
+                    if (idoc != null) idoc.Editor.UpdateScreen();
+                    return;
+                }
+
+                var fresh = PlacedTile.FromPrepared(prepared, plan.ImageOrigin, plan.ImageU, plan.ImageV);
                 EraseMapTransient();
                 ClearTileTest();
                 _drawable = new MapDrawable();
@@ -370,33 +391,20 @@ namespace BPlus.LiveMap
                 _drawable.AttrDir = vi.RightDir;
                 var up = new Vector3d(-vi.RightDir.Y, vi.RightDir.X, 0);
                 _drawable.AttrPos = vi.Corners[0] + vi.RightDir * (vi.Width * 0.01) + up * (vi.Height * 0.012);
-                if (!_useImages)
+                try
                 {
-                    try
-                    {
-                        TransientManager.CurrentTransientManager.AddTransient(_drawable, TransientDrawingMode.Main, 128, new IntegerCollection());
-                        _transientAdded = true;
-                    }
-                    catch (Exception te)
-                    {
-                        _transientAdded = false;
-                        _useImages = true;   // this drawing window refuses transient graphics: draw real (temporary) images instead
-                        Log.Write("Transient graphics refused, switching to image drawing: " + te.GetType().FullName + ": " + te.Message + Environment.NewLine + te.StackTrace);
-                    }
+                    TransientManager.CurrentTransientManager.AddTransient(_drawable, TransientDrawingMode.Main, 128, new IntegerCollection());
+                    _transientAdded = true;
                 }
-                if (_useImages)
+                catch (Exception te)
                 {
-                    var idoc = AcApp.DocumentManager.MdiActiveDocument;
-                    bool ok = false;
-                    try
-                    {
-                        byte[] png = MapImages.EncodePng(new PreparedTile { Pixels = image, Width = plan.ImageWidth, Height = plan.ImageHeight });
-                        ok = MapImages.ShowOne(idoc, png, plan.ImageOrigin, plan.ImageU, plan.ImageV, "livemap");
-                    }
-                    catch (Exception ie) { Log.Write("Image drawing failed: " + ie.Message); }
-                    if (!ok) { Say(Ar.T("Could not draw the map: the drawing window refused both the map graphics and the temporary images."), true); ShowErrorOnce(Ar.T("Could not draw the map in this window.")); }
-                    else if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn as a temporary image on layer BPLUS_LIVEMAP: it does not plot, and it is removed when the map is turned off."), true); }
-                    if (idoc != null) idoc.Editor.UpdateScreen();
+                    _transientAdded = false;
+                    Log.Write("Transient graphics refused as well: " + te.GetType().FullName + ": " + te.Message);
+                }
+                if (!_transientAdded)
+                {
+                    Say(Ar.T("Could not draw the map: the drawing window refused both the temporary image and the map graphics."), true);
+                    ShowErrorOnce(Ar.T("Could not draw the map in this window."));
                     return;
                 }
                 if (err != null) Say("Some tiles failed: " + err);

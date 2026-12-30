@@ -300,6 +300,35 @@ namespace BPlus.LiveMap
                     var pts = new[] { new PointF(4 * s, 8 * s), new PointF(12 * s, 5 * s), new PointF(20 * s, 8 * s), new PointF(28 * s, 5 * s), new PointF(28 * s, 24 * s), new PointF(20 * s, 27 * s), new PointF(12 * s, 24 * s), new PointF(4 * s, 27 * s) };
                     g.DrawPolygon(white, pts); g.DrawLine(white, 12 * s, 5 * s, 12 * s, 24 * s); g.DrawLine(white, 20 * s, 8 * s, 20 * s, 27 * s);
                 }
+                else if (kind == "mapsrc")
+                {
+                    var pts = new[] { new PointF(3 * s, 9 * s), new PointF(11 * s, 6 * s), new PointF(19 * s, 9 * s), new PointF(27 * s, 6 * s), new PointF(27 * s, 21 * s), new PointF(19 * s, 24 * s), new PointF(11 * s, 21 * s), new PointF(3 * s, 24 * s) };
+                    g.DrawPolygon(white, pts);
+                    using (var kp = new Pen(Color.FromArgb(0, 200, 120), 2f * s))
+                    {
+                        g.DrawEllipse(kp, k(18), k(20), k(7), k(7));
+                        g.DrawLine(kp, k(21.5f), k(27), k(21.5f), k(31));
+                        g.DrawLine(kp, k(21.5f), k(29), k(25), k(29));
+                    }
+                }
+                else if (kind == "maptype")
+                {
+                    g.DrawPolygon(white, new[] { new PointF(4 * s, 12 * s), new PointF(12 * s, 8 * s), new PointF(20 * s, 12 * s), new PointF(28 * s, 8 * s) });
+                    g.DrawPolygon(white, new[] { new PointF(4 * s, 19 * s), new PointF(12 * s, 15 * s), new PointF(20 * s, 19 * s), new PointF(28 * s, 15 * s) });
+                    using (var dp = new Pen(Color.FromArgb(0, 150, 255), 2f * s))
+                        g.DrawPolygon(dp, new[] { new PointF(4 * s, 26 * s), new PointF(12 * s, 22 * s), new PointF(20 * s, 26 * s), new PointF(28 * s, 22 * s) });
+                }
+                else if (kind == "opacity")
+                {
+                    g.DrawRectangle(white, k(5), k(5), k(22), k(22));
+                    using (var br = new SolidBrush(Color.FromArgb(0, 150, 255))) { g.FillRectangle(br, k(5), k(5), k(11), k(22)); g.FillRectangle(br, k(16), k(16), k(11), k(11)); }
+                    g.DrawLine(white, k(16), k(5), k(16), k(27)); g.DrawLine(white, k(5), k(16), k(27), k(16));
+                }
+                else if (kind == "refresh")
+                {
+                    g.DrawArc(white, k(5), k(5), k(22), k(22), 40, 280);
+                    g.DrawLines(white, new[] { new PointF(k(22), k(3)), new PointF(k(27), k(8)), new PointF(k(21), k(11)) });
+                }
                 else if (kind == "import" || kind == "export")
                 {
                     g.DrawLines(white, new[] { new PointF(k(5), k(20)), new PointF(k(5), k(27)), new PointF(k(27), k(27)), new PointF(k(27), k(20)) });

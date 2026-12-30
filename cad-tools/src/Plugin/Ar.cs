@@ -976,6 +976,9 @@ namespace BPlus.LiveMap
             ["Longest triangle side to trust (m), 0 = off"] = "أطول ضلع مثلث يُعتمد (م)، 0 = إيقاف",
             ["Interval must be a number above 0."] = "يجب أن يكون الفاصل رقمًا أكبر من صفر.",["Index every N: a whole number from 1 to 100."] = "خط رئيسي كل N: عدد صحيح من 1 إلى 100.",
             ["Label text height must be above 0 and at most 50."] = "يجب أن يكون ارتفاع نص المناسيب أكبر من صفر ولا يزيد على 50.",["Longest triangle side: a number, 0 or more."] = "أطول ضلع مثلث: رقم لا يقل عن صفر.",
+            ["Maps"] = "الخرايط",["Live map"] = "الخريطة الحية",["Map source"] = "مصدر الخريطة",["Opacity"] = "الشفافية",["Refresh"] = "تحديث",
+            ["The map is drawn behind the drawing as a temporary image on layer BPLUS_LIVEMAP: it does not plot, and it is removed when the map is turned off."] = "الخريطة بتترسم ورا الرسم كصورة مؤقتة على الطبقة BPLUS_LIVEMAP: مش بتطبع، وبتتشال لما تقفل الخريطة.",
+            ["Could not draw the map: the drawing window refused both the temporary image and the map graphics."] = "تعذّر رسم الخريطة: نافذة الرسم رفضت الصورة المؤقتة ورسم الخريطة الاتنين.",
         };
 
         /// <summary>Arabic for an English UI string. Keeps a leading line break and the [B+] tag of command-line messages.</summary>
