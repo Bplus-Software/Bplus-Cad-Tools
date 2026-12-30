@@ -73,7 +73,7 @@ namespace BPlus.LiveMap
             try
             {
                 if (doc == null || (_placed.Count == 0 && _defs.Count == 0)) return;
-                using (doc.LockDocument())
+                using (Lock(doc))
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
                     foreach (var id in _placed)
@@ -100,7 +100,7 @@ namespace BPlus.LiveMap
                 string path = Path.Combine(TileDir, name + ".png");
                 File.WriteAllBytes(path, png);
                 var db = doc.Database;
-                using (doc.LockDocument())
+                using (Lock(doc))
                 using (var tr = db.TransactionManager.StartTransaction())
                 {
                     var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
@@ -135,6 +135,13 @@ namespace BPlus.LiveMap
                 dto.MoveToBottom(ids);
             }
             catch (Exception e) { Log.Write("The map image could not be sent to the back: " + e.Message); }
+        }
+
+        /// <summary>Locks the drawing unless it is already locked: the save event runs inside the save's own lock.</summary>
+        static IDisposable Lock(Document doc)
+        {
+            try { if (doc.LockMode() != DocumentLockMode.NotLocked) return null; } catch { }
+            return doc.LockDocument();
         }
 
         static ObjectId EnsureLayer(Database db, Transaction tr)

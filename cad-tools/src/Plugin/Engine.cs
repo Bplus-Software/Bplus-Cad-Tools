@@ -83,10 +83,64 @@ namespace BPlus.LiveMap
             _ui = SynchronizationContext.Current ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();
             _mainThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;   // never the default context: it would run Apply on a pool thread
             AcApp.Idle += OnIdle;
-            AcApp.DocumentManager.DocumentActivated += (s, e) => { _renderedSig = ""; _sig = ""; };
+            AcApp.DocumentManager.DocumentActivated += (s, e) => { _renderedSig = ""; _sig = ""; HookSave(AcApp.DocumentManager.MdiActiveDocument); };
+            // The map is a real image while it is on. It is taken out just before a save and put back just after, so it is
+            // never stored in his drawing.
+            HookSave(AcApp.DocumentManager.MdiActiveDocument);
         }
 
         public static void Shutdown() { try { AcApp.Idle -= OnIdle; SetOn(false); } catch { } }
+
+        // ---------- keep the map picture out of the saved drawing ----------
+        static readonly HashSet<Document> _saveHooked = new HashSet<Document>();
+        static bool _mapImageHeldForSave;
+
+        /// <summary>Watches the save commands of this drawing: the map picture is taken out before SAVE / QSAVE / SAVEAS and
+        /// put back when the command ends, so the drawing is saved without it and the map is back on screen a moment later.</summary>
+        static void HookSave(Document doc)
+        {
+            if (doc == null) return;
+            lock (_saveHooked) { if (_saveHooked.Contains(doc)) return; _saveHooked.Add(doc); }
+            try
+            {
+                doc.CommandWillStart += OnCommandWillStart;
+                doc.CommandEnded += OnCommandEnded;
+                doc.CommandFailed += OnCommandEnded;
+                doc.CommandCancelled += OnCommandEnded;
+                Log.Write("Save commands are watched in " + doc.Name + ": the map picture is taken out before a save.");
+            }
+            catch (Exception e) { Log.Write("Save hooks failed: " + e.Message); }
+        }
+
+        static bool IsSaveCommand(string name)
+        {
+            switch ((name ?? "").Trim().TrimStart('_', '-', '.').ToUpperInvariant())
+            {
+                case "SAVE": case "QSAVE": case "SAVEAS": case "SAVEALL": return true;
+                default: return false;
+            }
+        }
+
+        static void OnCommandWillStart(object sender, Autodesk.AutoCAD.ApplicationServices.CommandEventArgs e)
+        {
+            if (!IsSaveCommand(e.GlobalCommandName)) return;
+            var doc = sender as Document ?? AcApp.DocumentManager.MdiActiveDocument;
+            try
+            {
+                if (doc == null || !MapImages.Active) return;
+                _mapImageHeldForSave = true;
+                MapImages.Hide(doc);
+                Log.Write("The map picture was taken out of the drawing before saving, and is put back after.");
+            }
+            catch (Exception ex) { Log.Write("Map picture before save: " + ex.Message); }
+        }
+
+        static void OnCommandEnded(object sender, Autodesk.AutoCAD.ApplicationServices.CommandEventArgs e)
+        {
+            if (!IsSaveCommand(e.GlobalCommandName) || !_mapImageHeldForSave) return;
+            _mapImageHeldForSave = false;
+            if (On) RefreshNow();   // the idle handler draws the map again within a moment
+        }
 
         public static CsProvider ProviderFor(Document doc) { CsProvider p; return Providers.TryGetValue(doc.Database, out p) ? p : null; }
         public static CsProvider EnsureProvider(Document doc, bool interactive)
@@ -375,7 +429,7 @@ namespace BPlus.LiveMap
                 {
                     EraseMapTransient();
                     ClearTileTest();
-                    if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as a temporary image on layer BPLUS_LIVEMAP: it does not plot, and it is removed when the map is turned off."), true); }
+                    if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as a temporary image on layer BPLUS_LIVEMAP: it does not plot, it is taken out before the drawing is saved, and it is removed when the map is turned off."), true); }
                     if (idoc != null) idoc.Editor.UpdateScreen();
                     return;
                 }
