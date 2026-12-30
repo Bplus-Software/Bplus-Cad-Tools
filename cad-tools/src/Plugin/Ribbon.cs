@@ -330,6 +330,15 @@ namespace BPlus.LiveMap
                     g.DrawRectangle(white, k(11), k(4), k(10), k(5));
                     using (var dp = new Pen(Color.FromArgb(0, 150, 255), 2f * s)) { g.DrawEllipse(dp, k(12), k(14), k(8), k(8)); g.FillEllipse(new SolidBrush(Color.FromArgb(0, 150, 255)), k(14.5f), k(16.5f), k(3), k(3)); }
                 }
+                else if (kind == "sharper")
+                {
+                    g.DrawRectangle(white, k(4), k(10), k(24), k(18));
+                    using (var dp = new Pen(Color.FromArgb(0, 150, 255), 2f * s))
+                    {
+                        g.DrawLine(dp, k(16), k(25), k(16), k(6));
+                        g.DrawLines(dp, new[] { new PointF(k(11), k(11)), new PointF(k(16), k(5)), new PointF(k(21), k(11)) });
+                    }
+                }
                 else if (kind == "refresh")
                 {
                     g.DrawArc(white, k(5), k(5), k(22), k(22), 40, 280);

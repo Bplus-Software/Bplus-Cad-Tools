@@ -15,7 +15,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.65-experimental";
+        public static string Version = "0.4.66-experimental";
         public void Initialize()
         {
             try
@@ -149,6 +149,8 @@ namespace BPlus.LiveMap
 
         [CommandMethod("BPGMAPTILE")]
         public static void TileTest() { Guard("BPGMAPTILE", () => Engine.ShowTileTest(Doc)); }
+
+        [CommandMethod("BPMAPSHARP")] public static void Sharp() { Guard("BPMAPSHARP", Engine.Sharpen); }
 
         [CommandMethod("BPMAPCAPTURE")] public static void Capture() { Guard("BPMAPCAPTURE", () => Engine.Capture(Doc)); }
 

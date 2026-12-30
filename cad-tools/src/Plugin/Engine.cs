@@ -88,10 +88,9 @@ namespace BPlus.LiveMap
             // The map is a real image while it is on. It is taken out just before a save and put back just after, so it is
             // never stored in his drawing.
             HookSave(AcApp.DocumentManager.MdiActiveDocument);
-            AcApp.Idle += OnIdle;
         }
 
-        public static void Shutdown() { try { AcApp.Idle -= OnIdle; SetOn(false); } catch { } }
+        public static void Shutdown() { try { SetOn(false); } catch { } }
 
         // ---------- keep the map picture with the drawing ----------
         static readonly HashSet<Document> _saveHooked = new HashSet<Document>();
@@ -129,10 +128,7 @@ namespace BPlus.LiveMap
 
         static void OnCommandEnded(object sender, Autodesk.AutoCAD.ApplicationServices.CommandEventArgs e)
         {
-            if (!IsSaveCommand(e.GlobalCommandName)) return;
-            // A drawing that has just been given a name keeps its map in a BPLUS_MAP folder next to it, so the picture is
-            // written again once the save has fixed the drawing's own folder.
-            if (On && MapImages.Active) DrawOnce();
+            // A save never redraws the map: the picture is part of the drawing and saving costs nothing.
         }
 
         public static CsProvider ProviderFor(Document doc) { CsProvider p; return Providers.TryGetValue(doc.Database, out p) ? p : null; }
@@ -241,32 +237,21 @@ namespace BPlus.LiveMap
             Log.Write(msg);
         }
 
-        /// <summary>Follows the view: when panning or zooming has stopped for a moment, the map is redrawn for the new view.
-        /// One picture per drawing is moved and re-pointed rather than erased and added, so a redraw cannot stack pictures
-        /// and cannot flash the drawing blank.</summary>
-        static void OnIdle(object sender, EventArgs e)
-        {
-            if (!On || _busy) return;
-            try
-            {
-                var doc = AcApp.DocumentManager.MdiActiveDocument; if (doc == null) return;
-                var prov = ProviderFor(doc) ?? EnsureProvider(doc, false); if (prov == null) return;
-                string problem; var vi = ReadView(doc, out problem);
-                if (vi == null) return;
-                if (vi.Signature != _sig) { _sig = vi.Signature; _changedAt = DateTime.Now; return; }
-                if (vi.Signature == _renderedSig) return;
-                if ((DateTime.Now - _changedAt).TotalMilliseconds < 900) return;   // wait until the view has been still
-                _renderedSig = vi.Signature;
-                Refresh(doc, prov, vi);
-            }
-            catch (Exception ex) { Log.Write("Idle: " + ex); }
-        }
-
         /// <summary>Draws the map once for the view as it is now. There is no automatic redraw: the map is a picture that stays
         /// where it was drawn until it is asked for again, so nothing can stack up while panning or zooming.</summary>
-        public static void DrawOnce()
+        public static void DrawOnce() { DrawOnce(0); }
+
+        /// <summary>Draws the map for the view as it is now and leaves it in the drawing. Nothing redraws it afterwards: panning
+        /// and zooming move the picture with the drawing and cost no data. "Sharper" draws the same area finer, on purpose.</summary>
+        static DateTime _lastDrawAt = DateTime.MinValue;
+
+        public static void DrawOnce(int zoomBoost)
         {
             if (_busy) return;
+            // A hard floor between two draws: no code path, and no drift in the view values, can turn the map into a loop that
+            // keeps fetching. One draw per second and a half at most, and only when someone asked for one.
+            if ((DateTime.Now - _lastDrawAt).TotalMilliseconds < 1500 && zoomBoost == 0) return;
+            _lastDrawAt = DateTime.Now;
             try
             {
                 var doc = AcApp.DocumentManager.MdiActiveDocument; if (doc == null) return;
@@ -275,10 +260,13 @@ namespace BPlus.LiveMap
                 string problem; var vi = ReadView(doc, out problem);
                 if (vi == null) { Say(problem ?? "No view.", true); return; }
                 _sig = vi.Signature; _renderedSig = vi.Signature; _changedAt = DateTime.Now;
-                Refresh(doc, prov, vi);
+                Refresh(doc, prov, vi, zoomBoost);
             }
             catch (Exception ex) { Log.Write("Draw once: " + ex); Say("Problem while drawing the map: " + ex.Message, true); }
         }
+
+        /// <summary>Same area, finer pictures: the deliberate quality step. Only the tiles that are not already in hand are fetched.</summary>
+        public static void Sharpen() { DrawOnce(2); }
 
         /// <summary>Draws the map again for the current view. Used by BPGMAPREFRESH and after a save.</summary>
         public static void RefreshNow()
@@ -288,7 +276,9 @@ namespace BPlus.LiveMap
         }
 
         // ---------- plan (UI thread) ----------
-        static Plan MakePlan(CsProvider prov, ViewInfo vi)
+        static Plan MakePlan(CsProvider prov, ViewInfo vi) { return MakePlan(prov, vi, 0); }
+
+        static Plan MakePlan(CsProvider prov, ViewInfo vi, int zoomBoost)
         {
             var p = new Plan { Kind = Config.Kind, Opacity = Config.OpacityPercent, Flip = Config.FlipRows, View = vi };
             double minLon = 999, maxLon = -999, minLat = 999, maxLat = -999;
@@ -305,7 +295,8 @@ namespace BPlus.LiveMap
             double groundH = Haversine(Mid2(vi.Corners[0], vi.Corners[1]), Mid2(vi.Corners[3], vi.Corners[2]), prov);
             double mpp = groundH / vi.ScreenH;
             int zoom = Mercator.ZoomFor(mpp, cLat, Client.MaxZoom);
-            p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, 24);
+            if (zoomBoost > 0) zoom = Math.Min(Client.MaxZoom, zoom + zoomBoost);
+            p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, zoomBoost > 0 ? 200 : 48);
             p.Zoom = zoom;
             int gx0 = int.MaxValue, gy0 = int.MaxValue, gx1 = int.MinValue, gy1 = int.MinValue;
             double ux0 = double.MaxValue, uy0 = double.MaxValue, ux1 = double.MinValue, uy1 = double.MinValue;
@@ -359,10 +350,12 @@ namespace BPlus.LiveMap
             return 2 * R * Math.Asin(Math.Min(1, Math.Sqrt(h)));
         }
 
-        static void Refresh(Document doc, CsProvider prov, ViewInfo vi)
+        static void Refresh(Document doc, CsProvider prov, ViewInfo vi) { Refresh(doc, prov, vi, 0); }
+
+        static void Refresh(Document doc, CsProvider prov, ViewInfo vi, int zoomBoost)
         {
             Plan plan;
-            try { plan = MakePlan(prov, vi); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
+            try { plan = MakePlan(prov, vi, zoomBoost); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
             if (Usage.MegabytesThisMonth >= Config.CapMb)
             {
                 Say(Ar.T("The map has used its monthly data allowance (") + Usage.MegabytesThisMonth + " MB of " + Config.CapMb + Ar.T(" MB). It will not fetch more this month. You can raise the allowance in BPGMAPSET, or keep what is already captured in the drawing."), true);
