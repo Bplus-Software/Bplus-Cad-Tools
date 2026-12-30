@@ -149,7 +149,7 @@ namespace BPlus.LiveMap
                 }
             }
             catch (Exception e) { Log.Write("Map images could not be removed: " + e.Message); }
-            finally { Placed(doc.Database).Clear(); _defs.Clear(); }
+            finally { Placed(doc.Database).Clear(); _defs.Clear(); _mapEntity.Remove(doc.Database); }
         }
 
         public const string DefName = "BPLUS_LIVEMAP_IMAGE";
@@ -170,6 +170,10 @@ namespace BPlus.LiveMap
         }
 
         /// <summary>Places the whole view as one image on the map layer, sent to the back, and kept with the drawing.</summary>
+        // The one map picture entity per drawing. It is moved and re-pointed on every redraw instead of being erased and
+        // added again, so a redraw cannot leave a second picture behind and cannot flash the drawing blank.
+        static readonly Dictionary<Database, ObjectId> _mapEntity = new Dictionary<Database, ObjectId>();
+
         public static bool ShowMap(Document doc, byte[] png, Point3d origin, Vector3d u, Vector3d v)
         {
             if (doc == null || png == null) return false;
@@ -177,15 +181,14 @@ namespace BPlus.LiveMap
             try
             {
                 folder = MapFolder(doc);
-                // A fresh file name every time. AutoCAD keeps a loaded picture's file open, so writing the same name again
-                // fails with a sharing violation and the map silently fell back to drawing on top of the drawing.
+                // A fresh file name every time: AutoCAD keeps a loaded picture's file open, so writing the same name again
+                // fails with a sharing violation.
                 string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
                 string name = "livemap-" + stamp + ".png";
                 file = Path.Combine(folder, name);
                 string relative = Path.Combine(MapFolderName, name);
                 var db = doc.Database;
-                Hide(doc);
-                PurgeMapLayer(doc);
+                ObjectId keep = ObjectId.Null;
                 using (Lock(doc))
                 using (var tr = db.TransactionManager.StartTransaction())
                 {
@@ -195,26 +198,87 @@ namespace BPlus.LiveMap
                     ObjectId dictId = RasterImageDef.GetImageDictionary(db);
                     if (dictId.IsNull) dictId = RasterImageDef.CreateImageDictionary(db);
                     var dict = (DBDictionary)tr.GetObject(dictId, OpenMode.ForWrite);
+
                     RasterImageDef def;
                     if (dict.Contains(DefName)) def = (RasterImageDef)tr.GetObject(dict.GetAt(DefName), OpenMode.ForWrite);
                     else { def = new RasterImageDef(); dict.SetAt(DefName, def); tr.AddNewlyCreatedDBObject(def, true); }
+
+                    RasterImage img = null;
+                    ObjectId known;
+                    if (_mapEntity.TryGetValue(db, out known)) { try { img = tr.GetObject(known, OpenMode.ForWrite, false) as RasterImage; } catch { img = null; } }
+                    if (img == null)
+                    {
+                        // a picture left in the drawing by an earlier session is adopted rather than duplicated
+                        foreach (ObjectId oid in btr)
+                        {
+                            var r = tr.GetObject(oid, OpenMode.ForRead, false) as RasterImage;
+                            if (r == null || r.LayerId != layerId) continue;
+                            img = (RasterImage)tr.GetObject(oid, OpenMode.ForWrite);
+                            break;
+                        }
+                    }
+                    if (img == null)
+                    {
+                        img = new RasterImage { ImageDefId = def.ObjectId, ShowImage = true, LayerId = layerId };
+                        btr.AppendEntity(img);
+                        tr.AddNewlyCreatedDBObject(img, true);
+                        if (!SendToBack(tr, btr, img.ObjectId)) DrawOrderFailed = true;
+                    }
+                    else if (!SendToBack(tr, btr, img.ObjectId)) DrawOrderFailed = true;
+
                     try { def.Unload(true); } catch (Exception e) { Log.Write("Old map picture could not be unloaded: " + e.Message); }
                     File.WriteAllBytes(file, png);
                     def.SourceFileName = relative;   // a relative path keeps the drawing and its map together
                     try { def.Load(); } catch (Exception e) { Log.Write("Map picture load (relative): " + e.Message); }
                     bool loaded = false; try { loaded = def.IsLoaded; } catch { }
                     if (!loaded) { def.SourceFileName = file; try { def.Load(); } catch (Exception e) { Log.Write("Map picture load (full path): " + e.Message); } }
-                    var img = new RasterImage { ImageDefId = def.ObjectId, ShowImage = true, Orientation = new CoordinateSystem3d(origin, u, v), LayerId = layerId };
-                    btr.AppendEntity(img);
-                    tr.AddNewlyCreatedDBObject(img, true);
-                    if (!SendToBack(tr, btr, img.ObjectId)) DrawOrderFailed = true;
+
+                    img.ImageDefId = def.ObjectId;
+                    img.Orientation = new CoordinateSystem3d(origin, u, v);
+                    img.LayerId = layerId;
+                    img.ShowImage = true;
+                    try { img.RecordGraphicsModified(true); } catch { }
+                    keep = img.ObjectId;
+                    _mapEntity[db] = img.ObjectId;
+                    Placed(db).Clear();
                     Placed(db).Add(img.ObjectId);
                     tr.Commit();
                 }
+                PurgeOthers(doc, keep);
                 DeleteOldPictures(folder, file);
                 return true;
             }
             catch (Exception e) { Log.Write("Map picture failed (" + (file ?? "?") + "): " + e.GetType().Name + ": " + e.Message); return false; }
+        }
+
+        /// <summary>Erases any other map picture on the layer, so one drawing can never show two map views at once.</summary>
+        static void PurgeOthers(Document doc, ObjectId keep)
+        {
+            try
+            {
+                if (doc == null || keep.IsNull) return;
+                using (Lock(doc))
+                using (var tr = doc.Database.TransactionManager.StartTransaction())
+                {
+                    var lt = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
+                    if (!lt.Has(LayerName)) return;
+                    ObjectId layerId = lt[LayerName];
+                    var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                    var ids = new List<ObjectId>();
+                    foreach (ObjectId id in btr)
+                    {
+                        if (id == keep) continue;
+                        var img = tr.GetObject(id, OpenMode.ForRead, false) as RasterImage;
+                        if (img != null && img.LayerId == layerId) ids.Add(id);
+                    }
+                    int n = 0;
+                    foreach (var id in ids) { try { tr.GetObject(id, OpenMode.ForWrite).Erase(); n++; } catch { } }
+                    tr.Commit();
+                    if (n > 0) Log.Write("Removed " + n + " extra map picture(s) from layer " + LayerName + ".");
+                }
+            }
+            catch (Exception e) { Log.Write("Extra map pictures: " + e.Message); }
         }
 
         /// <summary>Removes earlier map pictures from the folder, keeping the one in use. Best effort: a file AutoCAD still

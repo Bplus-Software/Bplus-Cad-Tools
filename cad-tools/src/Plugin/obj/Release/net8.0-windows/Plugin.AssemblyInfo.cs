@@ -12,11 +12,11 @@ using System.Reflection;
 
 [assembly: System.Reflection.AssemblyCompanyAttribute("BPlus.CadTools")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
-[assembly: System.Reflection.AssemblyFileVersionAttribute("0.4.62.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.4.62-experimental+1a9e30bf3150bcd27ae97a11b68db9ecb97d6d93")]
+[assembly: System.Reflection.AssemblyFileVersionAttribute("0.4.63.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.4.63-experimental+c9e269770423f9aa4073c07ccc9361cd436909cb")]
 [assembly: System.Reflection.AssemblyProductAttribute("BPlus.CadTools")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BPlus.CadTools")]
-[assembly: System.Reflection.AssemblyVersionAttribute("0.4.62.0")]
+[assembly: System.Reflection.AssemblyVersionAttribute("0.4.63.0")]
 [assembly: System.Runtime.Versioning.TargetPlatformAttribute("Windows7.0")]
 [assembly: System.Runtime.Versioning.SupportedOSPlatformAttribute("Windows7.0")]
 

@@ -86,9 +86,10 @@ namespace BPlus.LiveMap
             // The map is a real image while it is on. It is taken out just before a save and put back just after, so it is
             // never stored in his drawing.
             HookSave(AcApp.DocumentManager.MdiActiveDocument);
+            AcApp.Idle += OnIdle;
         }
 
-        public static void Shutdown() { try { SetOn(false); } catch { } }
+        public static void Shutdown() { try { AcApp.Idle -= OnIdle; SetOn(false); } catch { } }
 
         // ---------- keep the map picture with the drawing ----------
         static readonly HashSet<Document> _saveHooked = new HashSet<Document>();
@@ -236,6 +237,27 @@ namespace BPlus.LiveMap
             _lastMsg = DateTime.Now;
             try { var d = AcApp.DocumentManager.MdiActiveDocument; if (d != null) d.Editor.WriteMessage(Ar.T("\n[BPlus map] ") + msg + "\n"); } catch { }
             Log.Write(msg);
+        }
+
+        /// <summary>Follows the view: when panning or zooming has stopped for a moment, the map is redrawn for the new view.
+        /// One picture per drawing is moved and re-pointed rather than erased and added, so a redraw cannot stack pictures
+        /// and cannot flash the drawing blank.</summary>
+        static void OnIdle(object sender, EventArgs e)
+        {
+            if (!On || _busy) return;
+            try
+            {
+                var doc = AcApp.DocumentManager.MdiActiveDocument; if (doc == null) return;
+                var prov = ProviderFor(doc) ?? EnsureProvider(doc, false); if (prov == null) return;
+                string problem; var vi = ReadView(doc, out problem);
+                if (vi == null) return;
+                if (vi.Signature != _sig) { _sig = vi.Signature; _changedAt = DateTime.Now; return; }
+                if (vi.Signature == _renderedSig) return;
+                if ((DateTime.Now - _changedAt).TotalMilliseconds < 550) return;   // wait until the view has been still
+                _renderedSig = vi.Signature;
+                Refresh(doc, prov, vi);
+            }
+            catch (Exception ex) { Log.Write("Idle: " + ex); }
         }
 
         /// <summary>Draws the map once for the view as it is now. There is no automatic redraw: the map is a picture that stays

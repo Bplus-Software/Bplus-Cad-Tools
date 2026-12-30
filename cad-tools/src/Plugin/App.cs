@@ -15,7 +15,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.61-experimental";
+        public static string Version = "0.4.63-experimental";
         public void Initialize()
         {
             try
@@ -166,6 +166,19 @@ namespace BPlus.LiveMap
             });
         }
 
+        /// <summary>The source the map is really drawn from. This line used to report the old Google setting, so it said
+        /// "your own Google key (NOT saved)" while Esri tiles were being drawn.</summary>
+        static string MapSourceLine()
+        {
+            try
+            {
+                if (Config.UseEsri) return "Esri World Imagery" + (string.IsNullOrEmpty(KeyStore.GetEsri()) ? " (NO key saved)" : " (key saved)");
+                if (Config.UseOwnKey) return "Google, own key (" + (KeyStore.HasKey ? "saved" : "NOT saved") + ")";
+                return "BPlus map server " + Config.ServerUrl + " (" + (Config.InstallToken.Length > 0 ? "registered" : "not registered yet") + ")";
+            }
+            catch (Exception e) { return "unknown: " + e.Message; }
+        }
+
         [CommandMethod("BPCHECK")]
         public static void Check()
         {
@@ -180,7 +193,7 @@ namespace BPlus.LiveMap
                 ed.WriteMessage(Ar.T("\nRuntime        : ") + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
                 ed.WriteMessage(Ar.T("\nPlugin DLL     : ") + Assembly.GetExecutingAssembly().Location);
                 ed.WriteMessage(Ar.T("\nLog file       : ") + Paths.LogFile);
-                ed.WriteMessage(Ar.T("\nMap source     : ") + (Config.UseOwnKey ? Ar.T("your own Google key (") + (KeyStore.HasKey ? Ar.T("saved") : Ar.T("NOT saved")) + ")" : Ar.T("BPlus map server ") + Config.ServerUrl + " (" + (Config.InstallToken.Length > 0 ? Ar.T("registered") : Ar.T("not registered yet")) + ")"));
+                ed.WriteMessage(Ar.T("\nMap source     : ") + MapSourceLine());
                 ed.WriteMessage(Ar.T("\nTerms accepted : ") + (Config.TermsAccepted ? Ar.T("yes") : "no"));
                 ed.WriteMessage(Ar.T("\nCoord system   : ") + (p != null ? p.Description + Ar.T(" (from ") + p.Source + ")" : Ar.T("none yet")));
                 ed.WriteMessage(Ar.T("\nPlan view      : ") + (prob == null ? Ar.T("yes") : "no - " + prob));
