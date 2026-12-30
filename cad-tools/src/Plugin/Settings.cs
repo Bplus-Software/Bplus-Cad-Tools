@@ -78,6 +78,25 @@ namespace BPlus.LiveMap
             return unsaved.Count == 0;
         }
 
+        /// <summary>The drawings that have changes not on disk.</summary>
+        static List<Document> ChangedDocuments()
+        {
+            var list = new List<Document>();
+            var dm = AcApp.DocumentManager; var cur = dm.MdiActiveDocument;
+            var all = new List<Document>(); foreach (Document d in dm) all.Add(d);
+            foreach (var d in all)
+            {
+                try
+                {
+                    if (dm.MdiActiveDocument != d) dm.MdiActiveDocument = d;
+                    if (Convert.ToInt64(AcApp.GetSystemVariable("DBMOD")) != 0) list.Add(d);
+                }
+                catch (Exception e) { Log.Write("DBMOD check: " + e.Message); }
+            }
+            try { if (cur != null) dm.MdiActiveDocument = cur; } catch { }
+            return list;
+        }
+
         public static void Manual()
         {
             UpdateInfo u;
@@ -100,15 +119,42 @@ namespace BPlus.LiveMap
             }
             catch (Exception e) { Log.Write("Update download: " + e); MessageBox.Show("Update failed: " + Short(e), "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
             Log.Write("Update " + u.Version + " downloaded and verified: " + exe);
-            List<string> unsaved, saved;
-            if (!CheckDrawings(out unsaved, out saved))
-            {
-                MessageBox.Show(Ar.T("The update was NOT started: these drawings have unsaved changes.\n\n  ") + string.Join("\n  ", unsaved) + Ar.T("\n\nSave them (QSAVE), then run BPUPDATE again. The update closes AutoCAD, and unsaved work would be lost."), Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                Log.Write("Update refused, unsaved: " + string.Join("; ", unsaved)); return;
-            }
-            var go = MessageBox.Show(Ar.T("Version ") + u.Version + Ar.T(" is downloaded and its SHA-256 matches.\n\nInstall now? AutoCAD will close the normal way: it asks you to save any unsaved drawing, nothing is forced. The installer then finishes by itself and offers to open AutoCAD again.\n\nWindows SmartScreen may warn because the installer is not code-signed."), Ar.T("B+ CAD Tools update"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            var go = MessageBox.Show(Ar.T("Version ") + u.Version + Ar.T(" is downloaded and its SHA-256 matches.\n\nInstall now? AutoCAD closes by itself and the installer finishes on its own, then offers to open AutoCAD again.\n\nWindows SmartScreen may warn because the installer is not code-signed."), Ar.T("B+ CAD Tools update"), MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (go != DialogResult.Yes) { Log.Write("Update installer kept for later: " + exe); return; }
-            if (!CheckDrawings(out unsaved, out saved)) { MessageBox.Show(Ar.T("The update was NOT started: a drawing was changed. Unsaved: ") + string.Join(", ", unsaved) + Ar.T(".\nSave it (QSAVE), then run BPUPDATE again."), Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+
+            // Now that the update is certain, deal with drawings that have unsaved changes. Only an explicit "No" ever throws
+            // work away, and "Cancel" leaves everything exactly as it was.
+            List<string> unsaved, saved;
+            bool allSaved = CheckDrawings(out unsaved, out saved);
+            bool discard = false;
+            if (!allSaved)
+            {
+                var q = MessageBox.Show(
+                    Ar.T("These drawings have unsaved changes:\n\n  ") + string.Join("\n  ", unsaved) +
+                    Ar.T("\n\nYes: save them, then update.\nNo: update without saving them, and the changes in them are lost.\nCancel: stop here, nothing is changed."),
+                    Ar.T("B+ CAD Tools update"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button3);
+                if (q == DialogResult.Cancel) { Log.Write("Update cancelled at the unsaved-drawings question; nothing was changed."); return; }
+                discard = q == DialogResult.No;
+                Log.Write(discard ? "Update: the user chose to update without saving." : "Update: saving the open drawings first.");
+                if (discard)
+                {
+                    int closed = 0;
+                    foreach (var d in ChangedDocuments())
+                    {
+                        try { if (AcApp.DocumentManager.MdiActiveDocument != d) AcApp.DocumentManager.MdiActiveDocument = d; d.CloseAndDiscard(); closed++; }
+                        catch (Exception e) { Log.Write("Could not close a drawing without saving: " + e.Message); }
+                    }
+                    Log.Write("Closed " + closed + " changed drawing(s) without saving, as asked.");
+                }
+                else
+                {
+                    foreach (var d in ChangedDocuments())
+                    {
+                        try { if (AcApp.DocumentManager.MdiActiveDocument != d) AcApp.DocumentManager.MdiActiveDocument = d; d.SendStringToExecute("_.QSAVE ", true, false, false); }
+                        catch (Exception e) { Log.Write("Could not save a drawing before the update: " + e.Message); }
+                    }
+                }
+            }
             string args = "/CONFIRMED";
             try
             {
@@ -117,7 +163,17 @@ namespace BPlus.LiveMap
                 Log.Write("Reopen list written with " + saved.Count + " drawing(s).");
             }
             catch (Exception e) { Log.Write("Reopen list failed: " + e.Message); }
-            try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true }); } catch (Exception e) { MessageBox.Show(Ar.T("Could not start the installer: ") + e.Message + Ar.T("\nIt is saved at ") + exe, Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true }); } catch (Exception e) { MessageBox.Show(Ar.T("Could not start the installer: ") + e.Message + Ar.T("\nIt is saved at ") + exe, Ar.T("B+ CAD Tools"), MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+            // The installer waits for this program to close. Close it now: after the answers above there is nothing left to
+            // ask, and anything still unsaved (an unnamed drawing being saved) is asked by AutoCAD itself.
+            try
+            {
+                var dmq = AcApp.DocumentManager; var dq = dmq.MdiActiveDocument;
+                if (dq != null) dq.SendStringToExecute("_.QUIT ", true, false, false);
+                else AcApp.Quit();
+                Log.Write("Asked AutoCAD to close for the update" + (discard ? " without saving." : "."));
+            }
+            catch (Exception e) { Log.Write("Could not close AutoCAD for the update: " + e.Message); }
         }
         static string Short(Exception e) { while (e.InnerException != null) e = e.InnerException; return e.Message; }
     }
