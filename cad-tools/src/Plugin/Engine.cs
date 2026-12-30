@@ -32,7 +32,7 @@ namespace BPlus.LiveMap
 
     static class Engine
     {
-        public static readonly TileCache Cache = new TileCache(400);
+        public static readonly TileCache Cache = new TileCache(1500);
         public static readonly UsageCounter Usage = new UsageCounter(Paths.Usage);
         static GoogleTiles _google; static Core.EsriTiles _esri;
         /// <summary>The imagery source for this session: Google (billed key) or Esri (ArcGIS Location Platform key).</summary>
@@ -77,6 +77,8 @@ namespace BPlus.LiveMap
         static Plan _current; static bool _busy; static DateTime _lastMsg = DateTime.MinValue; static bool _warned;
         public static bool On { get; private set; }
         public static string LastError = "";
+        /// <summary>What the last picture cost: how many tiles were needed, how many were downloaded and how many were reused.</summary>
+        public static string LastCost = "";
 
         public static void Init()
         {
@@ -386,46 +388,84 @@ namespace BPlus.LiveMap
 
         /// <summary>One view fetched, decoded and joined into a single picture. Runs on a background thread; the drawing thread
         /// only hands the finished picture to AutoCAD.</summary>
-        sealed class Fetched { public byte[] Image; public string Error; public int Tiles; }
+        sealed class Fetched { public byte[] Image; public string Error; public int Tiles, Downloaded, FromCache, FromCoarser; }
 
         static async Task<Fetched> BuildImageAsync(Plan plan, CancellationToken ct)
         {
             var f = new Fetched();
-            var got = new Dictionary<TileId, byte[]>(); var overlays = new Dictionary<TileId, byte[]>();
-            try
-            {
-                await Client.UpdateViewportAsync(plan.Kind, plan.Zoom, plan.South, plan.West, plan.North, plan.East, ct).ConfigureAwait(false);
-                var sem = new SemaphoreSlim(6);
-                var tasks = plan.Tiles.Select(async t =>
-                {
-                    await sem.WaitAsync(ct).ConfigureAwait(false);
-                    try
-                    {
-                        var r = await Client.GetTileAsync(plan.Kind, t, ct).ConfigureAwait(false);
-                        if (r.Data != null) lock (got) got[t] = r.Data; else if (f.Error == null) f.Error = r.Error;
-                        if (r.Overlay != null) lock (overlays) overlays[t] = r.Overlay;
-                    }
-                    finally { sem.Release(); }
-                }).ToArray();
-                await Task.WhenAll(tasks).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception e) { f.Error = e.Message; }
-
             var prepared = new Dictionary<TileId, PreparedTile>();
-            foreach (var pair in got)
+
+            // What is already in hand costs nothing: a tile fetched for an earlier view is reused as it is, and a tile that has
+            // never been fetched is stood in for by the quarter of the coarser tile that covers it. Only what is left over is
+            // requested, which is what keeps a zoom from costing a whole new set of pictures.
+            var toFetch = new List<TileId>();
+            foreach (var t in plan.Tiles)
             {
                 if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
-                byte[] overlay; overlays.TryGetValue(pair.Key, out overlay);
-                try { prepared[pair.Key] = PlacedTile.Prepare(pair.Value, overlay, plan.Opacity, false); }   // upright: the picture is written to a file
-                catch (Exception e) { Log.Write("Tile " + pair.Key + " could not be decoded: " + e.Message); }
+                byte[] cached;
+                if (Cache.TryGetAny(TileKeys.For(plan.Kind, t), out cached))
+                {
+                    try { prepared[t] = PlacedTile.Prepare(cached, null, plan.Opacity, false); f.FromCache++; continue; }
+                    catch (Exception e) { Log.Write("Cached tile " + t + ": " + e.Message); }
+                }
+                var parent = TileKeys.Parent(t);
+                if (parent.Z >= 1)
+                {
+                    byte[] pdata;
+                    if (Cache.TryGetAny(TileKeys.For(plan.Kind, parent), out pdata))
+                    {
+                        try
+                        {
+                            var pp = PlacedTile.Prepare(pdata, null, plan.Opacity, false);
+                            byte[] q = TileResample.Quadrant(pp.Pixels, pp.Width, pp.Height, TileKeys.Quadrant(t), pp.Width, pp.Height);
+                            if (q != null) { prepared[t] = new PreparedTile { Pixels = q, Width = pp.Width, Height = pp.Height }; f.FromCoarser++; continue; }
+                        }
+                        catch (Exception e) { Log.Write("Coarser tile " + parent + ": " + e.Message); }
+                    }
+                }
+                toFetch.Add(t);
             }
+
+            if (toFetch.Count > 0)
+            {
+                var got = new Dictionary<TileId, byte[]>(); var overlays = new Dictionary<TileId, byte[]>();
+                try
+                {
+                    await Client.UpdateViewportAsync(plan.Kind, plan.Zoom, plan.South, plan.West, plan.North, plan.East, ct).ConfigureAwait(false);
+                    var sem = new SemaphoreSlim(6);
+                    var tasks = toFetch.Select(async t =>
+                    {
+                        await sem.WaitAsync(ct).ConfigureAwait(false);
+                        try
+                        {
+                            var r = await Client.GetTileAsync(plan.Kind, t, ct).ConfigureAwait(false);
+                            if (r.Data != null) lock (got) got[t] = r.Data; else if (f.Error == null) f.Error = r.Error;
+                            if (r.Overlay != null) lock (overlays) overlays[t] = r.Overlay;
+                        }
+                        finally { sem.Release(); }
+                    }).ToArray();
+                    await Task.WhenAll(tasks).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception e) { f.Error = e.Message; }
+
+                foreach (var pair in got)
+                {
+                    if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+                    byte[] overlay; overlays.TryGetValue(pair.Key, out overlay);
+                    try { prepared[pair.Key] = PlacedTile.Prepare(pair.Value, overlay, plan.Opacity, false); }
+                    catch (Exception e) { Log.Write("Tile " + pair.Key + " could not be decoded: " + e.Message); }
+                }
+            }
+
             f.Tiles = prepared.Count;
+            f.Downloaded = toFetch.Count;
+            LastCost = "tiles " + prepared.Count + " (downloaded " + f.Downloaded + ", reused " + f.FromCache + ", stood in by coarser " + f.FromCoarser + "), map data this month " + Usage.MegabytesThisMonth + " of " + Config.CapMb + " MB";
             if (prepared.Count > 0 && plan.ImageWidth > 0 && plan.ImageHeight > 0)
             {
                 // Row 0 of the picture is the northern edge, because the picture is written to a file and AutoCAD draws an image
                 // file upright. Stacking the tiles from the bottom row instead put every row where another row belonged: that is
-                // what the bands were, and it is reproduced in /workspace/repro-map.py against real Esri tiles for his area.
+                // what the bands were.
                 var patches = new List<TilePatch>();
                 int cell = 0;
                 foreach (var pair in prepared) if (pair.Value.Width > cell) cell = pair.Value.Width;   // 256 normally, never assumed
@@ -559,6 +599,7 @@ namespace BPlus.LiveMap
                     return;
                 }
                 if (err != null) Say("Some tiles failed: " + err);
+
                 var dd = AcApp.DocumentManager.MdiActiveDocument; if (dd != null) { try { dd.Editor.Regen(); } catch { } dd.Editor.UpdateScreen(); }
             }
             catch (Exception e) { Log.Write("Apply: " + e); Say("Could not draw the map: " + e.Message, true); }
@@ -613,6 +654,7 @@ namespace BPlus.LiveMap
                 var plan = MakePlan(prov, vi);
                 var sb = new System.Text.StringBuilder();
                 sb.Append("Plugin " + App.Version + " | map data " + Usage.MegabytesThisMonth + " of " + Config.CapMb + " MB this month | ");
+                if (!string.IsNullOrEmpty(LastCost)) sb.Append("last draw " + LastCost + " | ");
                 sb.Append("picture route " + (MapImages.Active ? "image on " + MapImages.LayerName : "not drawn yet") + ", map pictures in this drawing " + MapImages.CountIn(doc) + " | ");
                 sb.Append("Source " + (Config.UseEsri ? "Esri" : "Google") + ", type " + plan.Kind + ", max zoom " + Client.MaxZoom + " | ");
                 sb.Append("CS " + prov.Description + " from " + prov.Source + " | ");

@@ -65,6 +65,22 @@ namespace BPlus.LiveMap.Core
             data = null; return false;
         }
 
+        /// <summary>Any tile held, even one past its freshness window: what is already in hand costs nothing to reuse while
+        /// the finer tiles are on their way.</summary>
+        public bool TryGetAny(TileId id, out byte[] data)
+        {
+            lock (_map)
+            {
+                Entry e;
+                if (_map.TryGetValue(id, out e))
+                {
+                    if (_now() >= e.StaleUntilUtc) { _map.Remove(id); }
+                    else { data = e.Data; return true; }
+                }
+            }
+            data = null; return false;
+        }
+
         public void Clear() { lock (_map) _map.Clear(); }
         public int Count { get { lock (_map) return _map.Count; } }
     }

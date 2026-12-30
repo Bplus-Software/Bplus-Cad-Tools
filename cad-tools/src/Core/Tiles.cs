@@ -13,7 +13,16 @@ namespace BPlus.LiveMap.Core
         public override string ToString() { return Z + "/" + X + "/" + Y; }
     }
 
-    /// <summary>Web Mercator tile scheme (256 px tiles, as used by Google 2D tiles).</summary>
+        /// <summary>The key a tile is cached under: one slot per map kind, and another for the labels overlay.</summary>
+    public static class TileKeys
+    {
+        public static TileId For(MapKind k, TileId id, int salt = 0) { return new TileId(id.Z + 100 * (int)k + salt, id.X, id.Y); }
+        public static TileId Parent(TileId id) { return new TileId(id.Z - 1, id.X / 2, id.Y / 2); }
+        /// <summary>Which quarter of the parent tile this tile is: 0 north-west, 1 north-east, 2 south-west, 3 south-east.</summary>
+        public static int Quadrant(TileId id) { return (id.Y % 2 == 0 ? 0 : 2) + (id.X % 2 == 0 ? 0 : 1); }
+    }
+
+/// <summary>Web Mercator tile scheme (256 px tiles, as used by Google 2D tiles).</summary>
     public static class Mercator
     {
         public const double MaxLat = 85.0511287798;
