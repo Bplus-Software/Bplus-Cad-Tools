@@ -370,6 +370,105 @@ namespace BPlus.LiveMap
         public static int LastCaptureNumber;
         public static string LastCaptureFile;
 
+        /// <summary>Cuts the live map picture down to the part inside the picked window. The rest is kept as a numbered saved
+        /// map when asked, so cutting never loses the picture he already had.</summary>
+        public static bool Crop(Document doc, Point3d a, Point3d b, bool keepRest, string attribution)
+        {
+            try
+            {
+                if (doc == null) return false;
+                var db = doc.Database;
+                string folder = MapFolder(doc);
+                ObjectId imgId = ObjectId.Null; CoordinateSystem3d orient = default(CoordinateSystem3d); string source = null;
+                using (Lock(doc))
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                    if (!lt.Has(LayerName)) { LastProblem = Ar.T("There is no map in this drawing to cut."); return false; }
+                    ObjectId layerId = lt[LayerName];
+                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                    foreach (ObjectId oid in btr)
+                    {
+                        var r = tr.GetObject(oid, OpenMode.ForRead, false) as RasterImage;
+                        if (r == null || r.LayerId != layerId) continue;
+                        imgId = oid; orient = r.Orientation;
+                        var def = tr.GetObject(r.ImageDefId, OpenMode.ForRead, false) as RasterImageDef;
+                        if (def != null) source = def.SourceFileName;
+                        break;
+                    }
+                    tr.Commit();
+                }
+                if (imgId.IsNull || string.IsNullOrEmpty(source)) { LastProblem = Ar.T("There is no map in this drawing to cut."); return false; }
+                string abs = source;
+                if (!Path.IsPathRooted(abs))
+                {
+                    string dwgDir = null; try { dwgDir = Path.GetDirectoryName(db.Filename); } catch { }
+                    if (!string.IsNullOrEmpty(dwgDir)) abs = Path.GetFullPath(Path.Combine(dwgDir, source));
+                }
+                if (!File.Exists(abs)) { LastProblem = Ar.T("The map picture file is missing, so there is nothing to cut."); return false; }
+
+                double s0, s1, t0, t1;
+                if (!Core.CropMath.Window(a.X, a.Y, b.X, b.Y, orient.Origin.X, orient.Origin.Y,
+                        orient.Xaxis.X, orient.Xaxis.Y, orient.Yaxis.X, orient.Yaxis.Y, out s0, out s1, out t0, out t1))
+                { LastProblem = Ar.T("The window you picked is not on the map, so nothing was cut."); return false; }
+
+                if (keepRest) KeepCurrent(doc);   // the whole picture first, so cutting can never lose it
+
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+                string name = "livemap-crop-" + stamp + ".png";
+                string file = Path.Combine(folder, name);
+                string relative = Path.Combine(MapFolderName, name);
+                using (var src = new Bitmap(abs))
+                {
+                    int x, y, cw, ch;
+                    if (!Core.CropMath.Pixels(src.Width, src.Height, s0, s1, t0, t1, out x, out y, out cw, out ch))
+                    { LastProblem = Ar.T("The window you picked is too small or is not on the map."); return false; }
+                    using (var cut = new Bitmap(cw, ch, PixelFormat.Format32bppArgb))
+                    {
+                        using (var g = Graphics.FromImage(cut))
+                            g.DrawImage(src, new Rectangle(0, 0, cw, ch), new Rectangle(x, y, cw, ch), GraphicsUnit.Pixel);
+                        // The cut picture carries the source line as well: the terms ask for it inside the picture.
+                        DrawAttribution(cut, attribution);
+                        cut.Save(file, ImageFormat.Png);
+                    }
+                }
+
+                var u = orient.Xaxis; var v = orient.Yaxis; var o = orient.Origin;
+                var newO = o + u * s0 + v * t0;
+                var newU = u * (s1 - s0); var newV = v * (t1 - t0);
+                using (Lock(doc))
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var img = (RasterImage)tr.GetObject(imgId, OpenMode.ForWrite);
+                    var def = (RasterImageDef)tr.GetObject(img.ImageDefId, OpenMode.ForWrite);
+                    try { def.Unload(true); } catch { }
+                    def.SourceFileName = relative;
+                    try { def.Load(); } catch (Exception e) { Log.Write("Cut picture load (relative): " + e.Message); }
+                    bool loaded = false; try { loaded = def.IsLoaded; } catch { }
+                    if (!loaded) { def.SourceFileName = file; try { def.Load(); } catch (Exception e) { Log.Write("Cut picture load (full path): " + e.Message); } }
+                    img.Orientation = new CoordinateSystem3d(newO, newU, newV);
+                    img.ImageDefId = def.ObjectId;
+                    img.ShowImage = true;
+                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+                    if (!SendToBack(tr, btr, imgId))
+                    {
+                        LastProblem = Ar.T("The cut map could not be put behind the drawing, so it was not kept and your work is not covered.");
+                        try { img.Erase(); } catch { }
+                        tr.Commit();
+                        return false;
+                    }
+                    try { img.RecordGraphicsModified(true); } catch { }
+                    _mapEntity[db] = imgId;
+                    tr.Commit();
+                }
+                DeleteOldPictures(folder, file);
+                return true;
+            }
+            catch (Exception e) { Log.Write("Cutting the map failed: " + e.GetType().Name + ": " + e.Message); LastProblem = e.Message; return false; }
+        }
+
         /// <summary>Turns the map picture that is in the drawing now into a kept, numbered map beside the drawing, so the next
         /// draw can replace the live picture without losing this area. Returns the number it was kept as, or 0 when there was
         /// nothing to keep.</summary>

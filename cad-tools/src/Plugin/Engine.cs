@@ -300,6 +300,42 @@ namespace BPlus.LiveMap
         /// <summary>Same area, finer pictures: the deliberate quality step. Only the tiles that are not already in hand are fetched.</summary>
         public static void Sharpen() { DrawOnce(3); }
 
+        /// <summary>Cuts the map down to a part he picks, and asks what to do with the rest. The question is skipped when the
+        /// choice is set in Settings.</summary>
+        public static void CropMap(Document doc)
+        {
+            try
+            {
+                if (doc == null) doc = AcApp.DocumentManager.MdiActiveDocument;
+                if (doc == null) return;
+                if (!MapImages.HasPicture(doc)) { Say(Ar.T("There is no map in this drawing to cut. Draw one first with Create."), true); return; }
+                var ed = doc.Editor;
+                var r1 = ed.GetPoint(new PromptPointOptions(Ar.T("\nPick the first corner of the part of the map to keep: ")));
+                if (r1.Status != PromptStatus.OK) return;
+                var r2 = ed.GetCorner(new PromptCornerOptions(Ar.T("\nPick the opposite corner: "), r1.Value));
+                if (r2.Status != PromptStatus.OK) return;
+                bool keep = true;
+                string mode = Config.CropRest;
+                if (mode == "delete") keep = false;
+                else if (mode == "keep") keep = true;
+                else
+                {
+                    var q = System.Windows.Forms.MessageBox.Show(
+                        Ar.T("The rest of the map: keep it or delete it?\n\nYes: keep it as a saved map beside the drawing.\nNo: delete it, so only the part you picked stays in the drawing."),
+                        Ar.T("B+ CAD Tools - live map"), System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button1);
+                    keep = q == System.Windows.Forms.DialogResult.Yes;
+                }
+                bool ok = MapImages.Crop(doc, r1.Value, r2.Value, keep, AttributionLine());
+                Say(ok
+                    ? (keep
+                        ? Ar.T("The map is cut down to the part you picked, and the whole map was kept as saved map ") + MapImages.LastCaptureNumber + Ar.T(" beside the drawing.")
+                        : Ar.T("The map is cut down to the part you picked. The rest was deleted."))
+                    : (MapImages.LastProblem ?? Ar.T("The map could not be cut.")), true);
+                try { ed.Regen(); ed.UpdateScreen(); } catch { }
+            }
+            catch (Exception e) { Say("Could not cut the map: " + e.Message, true); }
+        }
+
         /// <summary>Draws the map again for the current view. Used by BPGMAPREFRESH and after a save. When a map is already in
         /// the drawing it asks whether to keep it first: kept maps are numbered and stay beside the drawing, so a new area never
         /// takes the place of the one before it.</summary>

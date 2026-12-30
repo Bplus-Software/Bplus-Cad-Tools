@@ -16,6 +16,9 @@ namespace BPlus.LiveMap
         public static int WarnAt { get { return F.GetInt("warnAt", 50000); } set { F.Set("warnAt", value); F.Save(); } }
 
         /// <summary>Map data allowed per calendar month, in megabytes. Reached, the map stops fetching and says so.</summary>
+        /// <summary>What happens to the rest of the map when it is cut: ask, keep, or delete.</summary>
+        public static string CropRest { get { var v = F.Get("cropRest", "ask"); return v == "keep" || v == "delete" ? v : "ask"; } set { F.Set("cropRest", value); F.Save(); } }
+
         public static int CapMb { get { int v = F.GetInt("capMb", 100); return v < 1 ? 1 : v > 5000 ? 5000 : v; } set { F.Set("capMb", value); F.Save(); } }
         /// <summary>Image rows are handed to AutoCAD bottom row first unless this is turned off (BPGMAPFLIP).</summary>
         public static bool FlipRows { get { return F.GetInt("flipRows", 1) == 1; } set { F.Set("flipRows", value ? 1 : 0); F.Save(); } }

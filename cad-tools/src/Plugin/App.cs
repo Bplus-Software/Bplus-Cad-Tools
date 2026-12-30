@@ -165,6 +165,8 @@ namespace BPlus.LiveMap
 
         [CommandMethod("BPMAPSHARP")] public static void Sharp() { Guard("BPMAPSHARP", Engine.Sharpen); }
 
+        [CommandMethod("BPMAPCROP")] public static void CropMap() { Guard("BPMAPCROP", () => Engine.CropMap(Doc)); }
+
         [CommandMethod("BPMAPCAPTURE")] public static void Capture() { Guard("BPMAPCAPTURE", () => Engine.Capture(Doc)); }
 
         /// <summary>The map data counter in plain words, from the Maps panel and from the command line.</summary>
