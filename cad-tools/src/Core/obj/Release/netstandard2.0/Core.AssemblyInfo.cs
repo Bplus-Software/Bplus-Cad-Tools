@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("BPlus.LiveMap.Core")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+fbcb57ec6a3f04e88e641c55c6511d17f995023e")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+030c250afcc94a888f089f86239046b642245d5d")]
 [assembly: System.Reflection.AssemblyProductAttribute("BPlus.LiveMap.Core")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BPlus.LiveMap.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

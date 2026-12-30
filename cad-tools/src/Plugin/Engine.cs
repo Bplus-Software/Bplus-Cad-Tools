@@ -300,9 +300,26 @@ namespace BPlus.LiveMap
         /// <summary>Same area, finer pictures: the deliberate quality step. Only the tiles that are not already in hand are fetched.</summary>
         public static void Sharpen() { DrawOnce(3); }
 
-        /// <summary>Draws the map again for the current view. Used by BPGMAPREFRESH and after a save.</summary>
+        /// <summary>Draws the map again for the current view. Used by BPGMAPREFRESH and after a save. When a map is already in
+        /// the drawing it asks whether to keep it first: kept maps are numbered and stay beside the drawing, so a new area never
+        /// takes the place of the one before it.</summary>
         public static void RefreshNow()
         {
+            var doc = AcApp.DocumentManager.MdiActiveDocument;
+            if (doc != null && MapImages.HasPicture(doc))
+            {
+                var r = System.Windows.Forms.MessageBox.Show(
+                    Ar.T("Keep the map that is in the drawing now?\n\nYes: keep it as a saved map beside the drawing and draw a new one.\nNo: delete it and draw a new one.\nCancel: do nothing."),
+                    Ar.T("B+ CAD Tools - live map"), System.Windows.Forms.MessageBoxButtons.YesNoCancel, System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button1);
+                if (r == System.Windows.Forms.DialogResult.Cancel) return;
+                if (r == System.Windows.Forms.DialogResult.Yes)
+                {
+                    int n = MapImages.KeepCurrent(doc);
+                    Say(n > 0
+                        ? Ar.T("Map ") + n + Ar.T(" is saved beside the drawing in ") + MapImages.LastCaptureFile + Ar.T(". The new one is drawn now.")
+                        : (MapImages.LastProblem ?? Ar.T("There was nothing to keep, so the new map simply replaces it.")), true);
+                }
+            }
             _renderedSig = ""; _sig = "";
             DrawOnce();
         }

@@ -370,6 +370,99 @@ namespace BPlus.LiveMap
         public static int LastCaptureNumber;
         public static string LastCaptureFile;
 
+        /// <summary>Turns the map picture that is in the drawing now into a kept, numbered map beside the drawing, so the next
+        /// draw can replace the live picture without losing this area. Returns the number it was kept as, or 0 when there was
+        /// nothing to keep.</summary>
+        public static int KeepCurrent(Document doc)
+        {
+            try
+            {
+                if (doc == null) return 0;
+                string folder = MapFolder(doc);
+                var db = doc.Database;
+                string source = null; CoordinateSystem3d orient = default(CoordinateSystem3d);
+                using (Lock(doc))
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+                    if (!lt.Has(LayerName)) return 0;
+                    ObjectId layerId = lt[LayerName];
+                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                    RasterImage live = null;
+                    foreach (ObjectId oid in btr)
+                    {
+                        var r = tr.GetObject(oid, OpenMode.ForRead, false) as RasterImage;
+                        if (r != null && r.LayerId == layerId) { live = r; break; }
+                    }
+                    if (live == null) return 0;
+                    orient = live.Orientation;
+                    var def = tr.GetObject(live.ImageDefId, OpenMode.ForRead, false) as RasterImageDef;
+                    if (def != null) source = def.SourceFileName;
+                    tr.Commit();
+                }
+                if (string.IsNullOrEmpty(source)) return 0;
+                string abs = source;
+                if (!Path.IsPathRooted(abs))
+                {
+                    string dwgDir = null; try { dwgDir = Path.GetDirectoryName(db.Filename); } catch { }
+                    if (!string.IsNullOrEmpty(dwgDir)) abs = Path.GetFullPath(Path.Combine(dwgDir, source));
+                }
+                if (!File.Exists(abs)) return 0;
+                int number = NextNumber(folder);
+                string name = "capture-" + number.ToString("00") + ".png";
+                File.Copy(abs, Path.Combine(folder, name), true);
+                string relative = Path.Combine(MapFolderName, name);
+                using (Lock(doc))
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+                    ObjectId layerId = EnsureLayer(db, tr, CaptureLayerName, true);
+                    ObjectId dictId = RasterImageDef.GetImageDictionary(db);
+                    if (dictId.IsNull) dictId = RasterImageDef.CreateImageDictionary(db);
+                    var dict = (DBDictionary)tr.GetObject(dictId, OpenMode.ForWrite);
+                    string defName = "BPLUS_MAPCAPTURE_" + number.ToString("00");
+                    while (dict.Contains(defName)) { number++; defName = "BPLUS_MAPCAPTURE_" + number.ToString("00"); }
+                    var cdef = new RasterImageDef { SourceFileName = relative };
+                    dict.SetAt(defName, cdef);
+                    tr.AddNewlyCreatedDBObject(cdef, true);
+                    try { cdef.Load(); } catch (Exception e) { Log.Write("Kept map load: " + e.Message); }
+                    var img = new RasterImage { ImageDefId = cdef.ObjectId, ShowImage = true, Orientation = orient, LayerId = layerId };
+                    btr.AppendEntity(img);
+                    tr.AddNewlyCreatedDBObject(img, true);
+                    if (!SendToBack(tr, btr, img.ObjectId))
+                    {
+                        LastProblem = Ar.T("The saved map could not be put behind the drawing, so it was not kept and your work is not covered.");
+                        try { img.Erase(); } catch { }
+                        tr.Commit();
+                        return 0;
+                    }
+                    tr.Commit();
+                }
+                LastCaptureNumber = number; LastCaptureFile = relative;
+                return number;
+            }
+            catch (Exception e) { Log.Write("Keeping the current map failed: " + e.GetType().Name + ": " + e.Message); return 0; }
+        }
+
+        /// <summary>The next free saved-map number in the map folder.</summary>
+        static int NextNumber(string folder)
+        {
+            int number = 1;
+            try
+            {
+                foreach (var f in Directory.GetFiles(folder, "capture-*.png"))
+                {
+                    var nm = Path.GetFileNameWithoutExtension(f);
+                    int k;
+                    if (nm.StartsWith("capture-", StringComparison.OrdinalIgnoreCase) && int.TryParse(nm.Substring(8), out k) && k >= number) number = k + 1;
+                }
+            }
+            catch { }
+            return number;
+        }
+
         /// <summary>True when the last picture could not be put behind the drawing: the caller says so out loud rather than
         /// leaving a map sitting on top of the drawing.</summary>
         public static bool DrawOrderFailed;
@@ -389,17 +482,7 @@ namespace BPlus.LiveMap
             {
                 string folder = MapFolder(doc);
                 // One saved map per area, numbered, so a new area never takes the place of an older one.
-                int number = 1;
-                try
-                {
-                    foreach (var f in Directory.GetFiles(folder, "capture-*.png"))
-                    {
-                        var nm = Path.GetFileNameWithoutExtension(f);
-                        int k;
-                        if (nm.StartsWith("capture-", StringComparison.OrdinalIgnoreCase) && int.TryParse(nm.Substring(8), out k) && k >= number) number = k + 1;
-                    }
-                }
-                catch { }
+                int number = NextNumber(folder);
                 string name = "capture-" + number.ToString("00") + ".png";
                 File.WriteAllBytes(Path.Combine(folder, name), png);
                 string relative = Path.Combine(MapFolderName, name);
