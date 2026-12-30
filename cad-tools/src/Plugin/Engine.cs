@@ -487,6 +487,7 @@ namespace BPlus.LiveMap
                 {
                     EraseMapTransient();
                     ClearTileTest();
+                    if (MapImages.DrawOrderFailed) { MapImages.DrawOrderFailed = false; Say(Ar.T("The map picture is in the drawing but it could not be put behind your drawing: run BPMAPINFO and send me the line. Turning the live map off still removes it."), true); }
                     if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as an image on layer BPLUS_LIVEMAP and saved with the drawing, in a folder called BPLUS_MAP next to it: it does not plot, and it is removed when the map is turned off."), true); }
                     if (idoc != null) idoc.Editor.UpdateScreen();
                     return;
@@ -573,6 +574,8 @@ namespace BPlus.LiveMap
                 if (prov == null) { Say("No coordinate system.", true); return; }
                 var plan = MakePlan(prov, vi);
                 var sb = new System.Text.StringBuilder();
+                sb.Append("Plugin " + App.Version + " | ");
+                sb.Append("picture route " + (MapImages.Active ? "image on " + MapImages.LayerName : "not drawn yet") + ", map pictures in this drawing " + MapImages.CountIn(doc) + " | ");
                 sb.Append("Source " + (Config.UseEsri ? "Esri" : "Google") + ", type " + plan.Kind + ", max zoom " + Client.MaxZoom + " | ");
                 sb.Append("CS " + prov.Description + " from " + prov.Source + " | ");
                 sb.Append("View " + vi.Width.ToString("F1") + " x " + vi.Height.ToString("F1") + " | ");

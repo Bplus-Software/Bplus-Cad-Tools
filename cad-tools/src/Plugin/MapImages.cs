@@ -17,9 +17,44 @@ namespace BPlus.LiveMap
     static class MapImages
     {
         public const string LayerName = "BPLUS_LIVEMAP";
-        static readonly List<ObjectId> _placed = new List<ObjectId>();
+        // Tracked per drawing. A single shared list meant that with two drawings open, one drawing's picture could not be
+        // erased from the other and stayed on screen for ever, which shows up as bands of old map views.
+        static readonly Dictionary<Database, List<ObjectId>> _placedByDb = new Dictionary<Database, List<ObjectId>>();
         static readonly List<ObjectId> _defs = new List<ObjectId>();
-        public static bool Active { get { return _placed.Count > 0; } }
+        static List<ObjectId> Placed(Database db)
+        {
+            List<ObjectId> l;
+            if (!_placedByDb.TryGetValue(db, out l)) { l = new List<ObjectId>(); _placedByDb[db] = l; }
+            return l;
+        }
+        public static bool Active { get { foreach (var kv in _placedByDb) if (kv.Value.Count > 0) return true; return false; } }
+
+        /// <summary>How many map pictures (live map and captures) this drawing holds right now.</summary>
+        public static int CountIn(Document doc)
+        {
+            try
+            {
+                if (doc == null) return 0;
+                int n = 0;
+                using (var tr = doc.Database.TransactionManager.StartTransaction())
+                {
+                    var bt = (BlockTable)tr.GetObject(doc.Database.BlockTableId, OpenMode.ForRead);
+                    var btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                    var lt = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
+                    var ours = new List<ObjectId>();
+                    if (lt.Has(LayerName)) ours.Add(lt[LayerName]);
+                    if (lt.Has(CaptureLayerName)) ours.Add(lt[CaptureLayerName]);
+                    foreach (ObjectId id in btr)
+                    {
+                        var img = tr.GetObject(id, OpenMode.ForRead, false) as RasterImage;
+                        if (img != null && ours.Contains(img.LayerId)) n++;
+                    }
+                    tr.Commit();
+                }
+                return n;
+            }
+            catch { return -1; }
+        }
 
         static string TileDir
         {
@@ -96,11 +131,13 @@ namespace BPlus.LiveMap
         {
             try
             {
-                if (doc == null || (_placed.Count == 0 && _defs.Count == 0)) return;
+                if (doc == null) return;
+                var placed = Placed(doc.Database);
+                if (placed.Count == 0 && _defs.Count == 0) return;
                 using (Lock(doc))
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
-                    foreach (var id in _placed)
+                    foreach (var id in placed)
                     {
                         try { var e = tr.GetObject(id, OpenMode.ForWrite, false); if (e != null) e.Erase(); } catch { }
                     }
@@ -112,12 +149,11 @@ namespace BPlus.LiveMap
                 }
             }
             catch (Exception e) { Log.Write("Map images could not be removed: " + e.Message); }
-            finally { _placed.Clear(); _defs.Clear(); }
+            finally { Placed(doc.Database).Clear(); _defs.Clear(); }
         }
 
         public const string DefName = "BPLUS_LIVEMAP_IMAGE";
         public const string MapFolderName = "BPLUS_MAP";
-        static readonly HashSet<Document> _adopted = new HashSet<Document>();
 
         /// <summary>The folder the map picture is kept in: a folder called BPLUS_MAP next to the drawing, so the drawing and
         /// its map travel together and the map is still there when the drawing is opened again.</summary>
@@ -143,7 +179,7 @@ namespace BPlus.LiveMap
                 string file = Path.Combine(folder, "livemap.png");
                 File.WriteAllBytes(file, png);
                 Hide(doc);
-                AdoptLeftovers(doc);
+                PurgeMapLayer(doc);
                 string relative = Path.Combine(MapFolderName, "livemap.png");
                 var db = doc.Database;
                 using (Lock(doc))
@@ -166,8 +202,8 @@ namespace BPlus.LiveMap
                     var img = new RasterImage { ImageDefId = def.ObjectId, ShowImage = true, Orientation = new CoordinateSystem3d(origin, u, v), LayerId = layerId };
                     btr.AppendEntity(img);
                     tr.AddNewlyCreatedDBObject(img, true);
-                    SendToBack(tr, btr, img.ObjectId);
-                    _placed.Add(img.ObjectId);
+                    if (!SendToBack(tr, btr, img.ObjectId)) DrawOrderFailed = true;
+                    Placed(db).Add(img.ObjectId);
                     tr.Commit();
                 }
                 return true;
@@ -176,6 +212,10 @@ namespace BPlus.LiveMap
         }
 
         public const string CaptureLayerName = "BPLUS_MAPCAPTURE";
+
+        /// <summary>True when the last picture could not be put behind the drawing: the caller says so out loud rather than
+        /// leaving a map sitting on top of the drawing.</summary>
+        public static bool DrawOrderFailed;
 
         /// <summary>Fixes the map view in the drawing for good: its own picture beside the drawing, on a layer that plots, and
         /// nothing here removes it. It opens without internet because the picture is a file next to the drawing.</summary>
@@ -217,13 +257,13 @@ namespace BPlus.LiveMap
             catch (Exception e) { Log.Write("Map capture failed: " + e.GetType().Name + ": " + e.Message); return false; }
         }
 
-        /// <summary>Removes a map picture left in the drawing by an earlier session, so a fresh one does not sit on top of it.</summary>
-        static void AdoptLeftovers(Document doc)
+        /// <summary>Erases every live-map picture on the map layer, whoever placed it: a picture left by an earlier session, by
+        /// another drawing's update, or by a build that failed halfway. Only captures (their own layer) are kept.</summary>
+        static void PurgeMapLayer(Document doc)
         {
             try
             {
                 if (doc == null) return;
-                if (!_adopted.Add(doc)) return;
                 using (Lock(doc))
                 using (var tr = doc.Database.TransactionManager.StartTransaction())
                 {
@@ -236,16 +276,15 @@ namespace BPlus.LiveMap
                     foreach (ObjectId id in btr)
                     {
                         var img = tr.GetObject(id, OpenMode.ForRead, false) as RasterImage;
-                        if (img == null || img.LayerId != layerId) continue;
-                        ids.Add(id);
+                        if (img != null && img.LayerId == layerId) ids.Add(id);
                     }
                     int n = 0;
-                    foreach (var id in ids) { try { var e = tr.GetObject(id, OpenMode.ForWrite); e.Erase(); n++; } catch { } }
+                    foreach (var id in ids) { try { tr.GetObject(id, OpenMode.ForWrite).Erase(); n++; } catch { } }
                     tr.Commit();
-                    if (n > 0) Log.Write("Removed " + n + " map image(s) left in the drawing by an earlier session.");
+                    if (n > 0) Log.Write("Removed " + n + " earlier map picture(s) from layer " + LayerName + " before drawing a new one.");
                 }
             }
-            catch (Exception e) { Log.Write("Old map images: " + e.Message); }
+            catch (Exception e) { Log.Write("Earlier map pictures: " + e.Message); }
         }
 
         /// <summary>Places one image file at a given origin and axes: used by the test card when transients are refused.</summary>
@@ -274,7 +313,7 @@ namespace BPlus.LiveMap
                     btr.AppendEntity(img);
                     tr.AddNewlyCreatedDBObject(img, true);
                     SendToBack(tr, btr, img.ObjectId);
-                    _placed.Add(img.ObjectId); _defs.Add(def.ObjectId);
+                    Placed(db).Add(img.ObjectId); _defs.Add(def.ObjectId);
                     tr.Commit();
                 }
                 return true;
@@ -283,15 +322,16 @@ namespace BPlus.LiveMap
         }
 
         /// <summary>Puts the map picture under everything in the drawing: no line, point or label is ever hidden by it.</summary>
-        static void SendToBack(Transaction tr, BlockTableRecord btr, ObjectId id)
+        static bool SendToBack(Transaction tr, BlockTableRecord btr, ObjectId id)
         {
             try
             {
                 var dto = (DrawOrderTable)tr.GetObject(btr.DrawOrderTableId, OpenMode.ForWrite);
                 var ids = new ObjectIdCollection(); ids.Add(id);
                 dto.MoveToBottom(ids);
+                return true;
             }
-            catch (Exception e) { Log.Write("The map image could not be sent to the back: " + e.Message); }
+            catch (Exception e) { Log.Write("The map picture could not be put behind the drawing: " + e.GetType().Name + ": " + e.Message); return false; }
         }
 
         /// <summary>Locks the drawing unless it is already locked: the save event runs inside the save's own lock.</summary>

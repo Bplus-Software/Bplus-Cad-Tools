@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.EditorInput;
@@ -14,7 +15,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.60-experimental";
+        public static string Version = "0.4.61-experimental";
         public void Initialize()
         {
             try
@@ -185,6 +186,18 @@ namespace BPlus.LiveMap
                 ed.WriteMessage(Ar.T("\nPlan view      : ") + (prob == null ? Ar.T("yes") : "no - " + prob));
                 ed.WriteMessage(Ar.T("\nLive map       : ") + (Engine.On ? "on" : Ar.T("off")));
                 ed.WriteMessage(Ar.T("\nRequests/month : ") + Engine.Usage.ThisMonth);
+                try
+                {
+                    var names = new List<string>();
+                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        string n = asm.GetName().Name;
+                        if (n != null && n.StartsWith("BPlus", StringComparison.OrdinalIgnoreCase)) names.Add(n + " @ " + (asm.IsDynamic ? "dynamic" : asm.Location));
+                    }
+                    ed.WriteMessage(Ar.T("\nB+ assemblies  : ") + string.Join(" | ", names.ToArray()));
+                }
+                catch (Exception e) { ed.WriteMessage("\nB+ assemblies  : " + e.Message); }
+                ed.WriteMessage(Ar.T("\nMap pictures   : ") + MapImages.CountIn(doc) + Ar.T(" (live map and captures in this drawing)"));
                 ed.WriteMessage(Ar.T("\nLast error     : ") + (string.IsNullOrEmpty(Engine.LastError) ? (string.IsNullOrEmpty(LastError) ? Ar.T("none") : LastError) : Engine.LastError) + "\n");
             });
         }
