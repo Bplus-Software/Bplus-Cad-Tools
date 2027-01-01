@@ -89,37 +89,45 @@ namespace BPlus.LiveMap
         }
         /// <summary>Makes room for text that wraps. Every label was given one line of height, so on a large Windows text
         /// scale a sentence that wraps to three lines was clipped and its last line sat under the next row of buttons.
-        /// Each label is grown to the height its own text needs and everything below it moves down by the same amount.</summary>
+        /// Each label is grown to the height its own text needs, everything below it in the same container moves down by the
+        /// same amount, and a dialog that no longer fits the screen is shrunk to it so its scrollable body scrolls instead.</summary>
         public static void FitLabels(Form f)
         {
             try
             {
                 if (f == null) return;
-                var labels = new List<Label>();
-                foreach (Control c in f.Controls) { var l = c as Label; if (l != null && !string.IsNullOrEmpty(l.Text)) labels.Add(l); }
-                labels.Sort((a, b) => a.Top.CompareTo(b.Top));
-                int grown = 0;
-                foreach (var l in labels)
-                {
-                    if (l.Width <= 10) continue;
-                    var one = TextRenderer.MeasureText(l.Text, l.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
-                    if (one.Width <= l.Width) continue;                 // it fits on one line as it is
-                    var many = TextRenderer.MeasureText(l.Text, l.Font, new Size(l.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
-                    int need = many.Height + 4;
-                    if (need <= l.Height) continue;
-                    int extra = need - l.Height, bottom = l.Top + l.Height;
-                    l.Height = need;
-                    foreach (Control c in f.Controls)
-                        if (c != l && c.Top >= bottom) c.Top += extra;
-                    grown += extra;
-                }
-                if (grown > 0)
-                {
-                    var wa = Screen.FromControl(f).WorkingArea;
-                    f.ClientSize = new Size(f.ClientSize.Width, Math.Min(f.ClientSize.Height + grown, wa.Height - 20));
-                }
+                bool grew = FitIn(f);
+                if (!grew) return;
+                var wa = Screen.FromControl(f).WorkingArea;
+                int maxH = wa.Height - 20, maxW = wa.Width - 20;
+                if (f.Height > maxH || f.Width > maxW)
+                    f.Size = new Size(Math.Min(f.Width, maxW), Math.Min(f.Height, maxH));
             }
             catch (Exception e) { Log.Write("Dialog layout: " + e.Message); }
+        }
+
+        static bool FitIn(Control parent)
+        {
+            bool grew = false;
+            var labels = new List<Label>();
+            foreach (Control c in parent.Controls) { var l = c as Label; if (l != null && !string.IsNullOrEmpty(l.Text)) labels.Add(l); }
+            labels.Sort((a, b) => a.Top.CompareTo(b.Top));
+            foreach (var l in labels)
+            {
+                if (l.Width <= 10) continue;
+                var one = TextRenderer.MeasureText(l.Text, l.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                if (one.Width <= l.Width) continue;                 // it fits on one line as it is
+                var many = TextRenderer.MeasureText(l.Text, l.Font, new Size(l.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+                int need = many.Height + 4;
+                if (need <= l.Height) continue;
+                int extra = need - l.Height, bottom = l.Top + l.Height;
+                l.Height = need;
+                foreach (Control c in parent.Controls)
+                    if (c != l && c.Top >= bottom) c.Top += extra;
+                grew = true;
+            }
+            foreach (Control c in parent.Controls) if (c.Controls.Count > 0 && FitIn(c)) grew = true;
+            return grew;
         }
 
         public static Label Lbl(string t, int x, int y, int w = 360, bool dim = false) { return new Label { Text = t, Left = x, Top = y, Width = w, AutoSize = false, Height = 20, ForeColor = dim ? Dim : Text, BackColor = Color.Transparent }; }

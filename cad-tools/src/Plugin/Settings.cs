@@ -271,29 +271,52 @@ namespace BPlus.LiveMap
         static readonly string[] Orders = { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" };
         public static void Show()
         {
-            using (var f = Theme.Base("B+ CAD Tools - Settings", 520, 672))
+            using (var f = Theme.Base("B+ CAD Tools - Settings", 520, 600))
             {
-                f.Controls.Add(Theme.Lbl("Version " + App.Version + ". Updates come from GitHub: Bplus-Software/Bplus-Cad-Tools.", 16, 14, 490, true));
-                var auto = new CheckBox { Left = 16, Top = 84, Width = 480, Text = "Check for updates when AutoCAD starts (at most once a day)", Checked = Config.AutoUpdate, ForeColor = Theme.Text, BackColor = Color.Transparent };
-                f.Controls.Add(Theme.Lbl("Point file order (import and export default)", 16, 120, 300));
-                var ord = new ComboBox { Left = 330, Top = 117, Width = 120, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat }; Theme.Style(ord); ord.Items.AddRange(Orders); ord.SelectedItem = Config.PointOrder;
-                f.Controls.Add(Theme.Lbl("Decimals in exports", 16, 154, 300));
-                var dec = new NumericUpDown { Left = 330, Top = 151, Width = 60, Minimum = 0, Maximum = 8, Value = Config.Decimals }; Theme.Style(dec);
-                f.Controls.Add(Theme.Lbl("Default text height for point labels (drawing units)", 16, 188, 310));
-                var th = new TextBox { Left = 330, Top = 185, Width = 80, BorderStyle = BorderStyle.FixedSingle, Text = Config.TextHeight.ToString(System.Globalization.CultureInfo.InvariantCulture) }; Theme.Style(th);
-                f.Controls.Add(Theme.Lbl("Lengths are shown in m and areas in m2.", 16, 306, 480, true));
-                var codes = Theme.Btn("Point codes (rules for import and Connect points)...", 16, 40, 400); var map = Theme.Btn("Live map source and key...", 184, 334, 250);
-                var upd = Theme.Btn("Check for updates now", 16, 378, 180, true); var rel = Theme.Btn("Open releases page", 204, 378, 160); var logb = Theme.Btn("Open log folder", 372, 378, 130);
-                var info = Theme.Lbl("Map data this month: " + Engine.UsageLabel + ". Panning and zooming cost nothing; only a draw downloads.\nUpdate: the installer is downloaded, its SHA-256 is checked, and you confirm before it runs.", 16, 414, 490, true); info.Height = 40;
-                var info2 = Theme.Lbl("Saved maps stay beside the drawing and print; the live map never prints.", 16, 0, 490, true); info2.Top = 458;
-                var cropL = Theme.Lbl("Cutting a map: what to do with the rest", 16, 526, 300);
-                var crop = new ComboBox { Left = 330, Top = 523, Width = 170, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat }; Theme.Style(crop);
+                // The rows live in a scrolling body and Save and Cancel sit in a bar that never scrolls, so a large Windows
+                // text scale on a small screen can never put the buttons out of reach.
+                f.AutoScaleDimensions = new SizeF(96f, 96f); f.AutoScaleMode = AutoScaleMode.Dpi;
+                f.FormBorderStyle = FormBorderStyle.Sizable; f.MaximizeBox = false; f.MinimumSize = new Size(470, 340);
+                var wa = Screen.FromControl(f).WorkingArea; f.StartPosition = FormStartPosition.Manual;
+                var bar = new Panel { Dock = DockStyle.Bottom, Height = 56, BackColor = Theme.Bar };
+                var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bar };
+                f.Controls.Add(body); f.Controls.Add(bar); bar.BringToFront(); body.BringToFront();
+
+                body.Controls.Add(Theme.Lbl("Version " + App.Version + ". Updates come from GitHub: Bplus-Software/Bplus-Cad-Tools.", 16, 12, 470, true));
+                var codes = Theme.Btn("Point codes (rules for import and Connect points)...", 16, 40, 400);
+                var auto = new CheckBox { Left = 16, Top = 74, Width = 470, Text = "Check for updates when AutoCAD starts (at most once a day)", Checked = Config.AutoUpdate, ForeColor = Theme.Text, BackColor = Color.Transparent };
+                var ordL = Theme.Lbl("Point file order (import and export default)", 16, 106, 300);
+                var ord = new ComboBox { Left = 330, Top = 103, Width = 120, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat }; Theme.Style(ord); ord.Items.AddRange(Orders); ord.SelectedItem = Config.PointOrder;
+                var decL = Theme.Lbl("Decimals in exports", 16, 136, 300);
+                var dec = new NumericUpDown { Left = 330, Top = 133, Width = 60, Minimum = 0, Maximum = 8, Value = Config.Decimals }; Theme.Style(dec);
+                var thL = Theme.Lbl("Default text height for point labels (drawing units)", 16, 166, 310);
+                var th = new TextBox { Left = 330, Top = 163, Width = 80, BorderStyle = BorderStyle.FixedSingle, Text = Config.TextHeight.ToString(System.Globalization.CultureInfo.InvariantCulture) }; Theme.Style(th);
+                var langL = Theme.Lbl("Program language", 16, 196, 300);
+                var lang = new ComboBox { Left = 330, Top = 193, Width = 150, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat }; Theme.Style(lang);
+                lang.Items.AddRange(new object[] { "Automatic", "العربية", "English" }); lang.SelectedIndex = Config.Language == "ar" ? 1 : Config.Language == "en" ? 2 : 0;
+                var autoT = new CheckBox { Left = 16, Top = 226, Width = 470, Text = "Text height: automatic from the drawing scale (2.5 mm on paper)", Checked = Config.AutoText, ForeColor = Theme.Text, BackColor = Color.Transparent };
+                var langN = Theme.Lbl("Automatic follows Civil 3D. Restart Civil 3D to change the ribbon.", 16, 252, 470, true);
+                var units = Theme.Lbl("Lengths are shown in m and areas in m2.", 16, 276, 470, true);
+                var map = Theme.Btn("Live map source and key...", 184, 302, 250);
+                var upd = Theme.Btn("Check for updates now", 16, 336, 180, true); var rel = Theme.Btn("Open releases page", 204, 336, 160); var logb = Theme.Btn("Open log folder", 372, 336, 130);
+                var info = Theme.Lbl("Map data this month: " + Engine.UsageLabel + ". Panning and zooming cost nothing; only a draw downloads.\nUpdate: the installer is downloaded, its SHA-256 is checked, and you confirm before it runs.", 16, 372, 470, true); info.Height = 40;
+                var info2 = Theme.Lbl("Saved maps stay beside the drawing and print; the live map never prints.", 16, 428, 470, true);
+                var showMap = Theme.Btn("Show / hide live map", 16, 452, 200); var mapOpt = Theme.Btn("Map type and opacity...", 224, 452, 200);
+                var cropL = Theme.Lbl("Cutting a map: what to do with the rest", 16, 486, 300);
+                var crop = new ComboBox { Left = 330, Top = 483, Width = 170, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat }; Theme.Style(crop);
                 crop.Items.AddRange(new object[] { "Ask each time", "Keep the rest as a saved map", "Delete the rest" });
                 crop.SelectedIndex = Config.CropRest == "keep" ? 1 : Config.CropRest == "delete" ? 2 : 0;
-                var ok = Theme.Btn("Save", 324, 612, 85, true); var cancel = Theme.Btn("Cancel", 417, 612, 85);
-                var park = Theme.Btn("Parking sizes...", 16, 566, 130); park.Click += (s, e) => ParkingUi.EditPresets();
-                var road = Theme.Btn("Road section presets...", 154, 566, 170); var asmB = Theme.Btn("Section assemblies...", 332, 566, 170); asmB.Click += (s, e) => AsmUi.Edit(null); road.Click += (s, e) => SectionUi.EditPresets();
-                var showMap = Theme.Btn("Show / hide live map", 16, 484, 200); var mapOpt = Theme.Btn("Map type and opacity...", 224, 484, 200);
+                var park = Theme.Btn("Parking sizes...", 16, 514, 130);
+                var road = Theme.Btn("Road section presets...", 154, 514, 170); var asmB = Theme.Btn("Section assemblies...", 332, 514, 170);
+                body.Controls.AddRange(new Control[] { auto, ordL, ord, decL, dec, thL, th, langL, lang, autoT, langN, units, codes, map, upd, rel, logb, info, info2, showMap, mapOpt, cropL, crop, park, road, asmB });
+
+                var ok = Theme.Btn("Save", 0, 14, 85, true); var cancel = Theme.Btn("Cancel", 0, 14, 85);
+                ok.Anchor = cancel.Anchor = AnchorStyles.Top | AnchorStyles.Right; bar.Controls.AddRange(new Control[] { ok, cancel });
+                Action place = () => { cancel.Left = bar.ClientSize.Width - cancel.Width - 16; ok.Left = cancel.Left - ok.Width - 10; };
+                bar.Resize += (s, e) => place();
+
+                park.Click += (s, e) => ParkingUi.EditPresets();
+                asmB.Click += (s, e) => AsmUi.Edit(null); road.Click += (s, e) => SectionUi.EditPresets();
                 showMap.Click += (s, e) => { try { var dd = AcApp.DocumentManager.MdiActiveDocument; f.DialogResult = DialogResult.Cancel; if (dd != null) dd.SendStringToExecute("BPGMAP ", true, false, false); } catch { } };
                 mapOpt.Click += (s, e) => { try { var dd = AcApp.DocumentManager.MdiActiveDocument; f.DialogResult = DialogResult.Cancel; if (dd != null) dd.SendStringToExecute("BPMAPOPT ", true, false, false); } catch { } };
                 codes.Click += (s, e) => { var t = SurveyUi.Codes(SurveyCad.RulesText()); if (t != null) SurveyCad.SaveRulesText(t); };
@@ -301,20 +324,18 @@ namespace BPlus.LiveMap
                 upd.Click += (s, e) => { try { var dd = AcApp.DocumentManager.MdiActiveDocument; f.DialogResult = DialogResult.Cancel; if (dd != null) dd.SendStringToExecute("BPUPDATE ", true, false, false); } catch { } };
                 rel.Click += (s, e) => { try { Process.Start(new ProcessStartInfo("https://github.com/Bplus-Software/Bplus-Cad-Tools/releases") { UseShellExecute = true }); } catch { } };
                 logb.Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Paths.Dir) { UseShellExecute = true }); } catch { } };
-                var langL = Theme.Lbl("Program language", 16, 224, 300); var lang = new ComboBox { Left = 330, Top = 221, Width = 150, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat }; Theme.Style(lang);
-                lang.Items.AddRange(new object[] { "Automatic", "العربية", "English" }); lang.SelectedIndex = Config.Language == "ar" ? 1 : Config.Language == "en" ? 2 : 0;
-                var autoT = new CheckBox { Left = 16, Top = 254, Width = 480, Text = "Text height: automatic from the drawing scale (2.5 mm on paper)", Checked = Config.AutoText, ForeColor = Theme.Text, BackColor = Color.Transparent };
-                var langN = Theme.Lbl("Automatic follows Civil 3D. Restart Civil 3D to change the ribbon.", 16, 282, 490, true); langN.Height = 20;
-                f.Controls.AddRange(new Control[] { langL, lang, autoT, langN });
                 ok.Click += (s, e) =>
                 {
                     double h; if (!Theme.TryNum(th.Text, out h) || h <= 0 || h > 50) { MessageBox.Show(f, Ar.T("Text height must be a number above zero and not more than 50 (drawing units, normally metres). A very big value makes every label and point text huge."), Ar.T("B+ CAD Tools")); return; }
                     Config.AutoUpdate = auto.Checked; Config.PointOrder = (string)ord.SelectedItem; Config.Decimals = (int)dec.Value; Config.TextHeight = h;
-                    Config.Language = lang.SelectedIndex == 1 ? "ar" : lang.SelectedIndex == 2 ? "en" : "auto"; Config.AutoText = autoT.Checked; Config.CropRest = crop.SelectedIndex == 1 ? "keep" : crop.SelectedIndex == 2 ? "delete" : "ask";
+                    Config.Language = lang.SelectedIndex == 1 ? "ar" : lang.SelectedIndex == 2 ? "en" : "auto"; Config.AutoText = autoT.Checked;
+                    Config.CropRest = crop.SelectedIndex == 1 ? "keep" : crop.SelectedIndex == 2 ? "delete" : "ask";
                     f.DialogResult = DialogResult.OK;
                 };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
-                f.Controls.AddRange(new Control[] { auto, ord, dec, th, codes, map, upd, rel, logb, info, info2, showMap, mapOpt, park, road, asmB, cropL, crop, ok, cancel }); f.CancelButton = cancel;
+                f.CancelButton = cancel;
+                Theme.Fit(f, body, bar, wa, 520, 530);
+                f.Load += (s, e) => place();
                 f.ShowDialog();
             }
         }
