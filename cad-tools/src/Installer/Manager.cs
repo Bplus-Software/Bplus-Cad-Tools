@@ -482,7 +482,12 @@ namespace BPlus.LiveMap.Setup
                         mi.Click += (a2, b2) => { Value = chosen; Invalidate(); if (_changed != null) _changed(); };
                         m.Items.Add(mi);
                     }
-                    m.Show(this, new Point(0, Height));
+                    // The menu is the field's width and starts at the field's left edge. Showing it against the control let
+                    // Windows place it in the wrong place inside the scrolled body, so the screen point is worked out here.
+                    m.AutoSize = false;
+                    m.Width = Width;
+                    m.Height = Math.Max(Height, m.GetPreferredSize(Size.Empty).Height);
+                    m.Show(PointToScreen(new Point(0, Height)));
                 };
             }
         }
