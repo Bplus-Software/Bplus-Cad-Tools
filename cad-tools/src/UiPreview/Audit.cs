@@ -1,0 +1,118 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+namespace BPlus.LiveMap.Setup
+{
+    /// <summary>Clicks every button and link in a built window on the test machine, so a control that was never wired up, or one that
+    /// answers nothing, is found before the user finds it. Any message box that opens is read and closed again.</summary>
+    static class Audit
+    {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr FindWindow(string cls, string title);
+        [DllImport("user32.dll")]
+        static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll")]
+        static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr p);
+        delegate bool EnumProc(IntPtr h, IntPtr p);
+
+        static readonly object ClickKey = typeof(Control).GetField("EventClick", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        static readonly FieldInfo EventsField = typeof(Component).GetField("events", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        public static bool HasClickHandler(Control c)
+        {
+            try
+            {
+                var list = EventsField.GetValue(c) as EventHandlerList;
+                return list != null && list[ClickKey] != null;
+            }
+            catch { return false; }
+        }
+
+        static void Click(Control c)
+        {
+            var m = typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (m != null) m.Invoke(c, new object[] { EventArgs.Empty });
+        }
+
+        static string TextOf(IntPtr h)
+        {
+            var all = new StringBuilder();
+            EnumChildWindows(h, (child, p) =>
+            {
+                var cls = new StringBuilder(64); GetClassName(child, cls, 64);
+                if (cls.ToString() == "Static" || cls.ToString() == "Button")
+                {
+                    var t = new StringBuilder(512); GetWindowText(child, t, 512);
+                    if (t.Length > 0) all.Append(t).Append(" | ");
+                }
+                return true;
+            }, IntPtr.Zero);
+            return all.ToString();
+        }
+
+        static readonly List<string> Boxes = new List<string>();
+        static Timer _timer;
+
+        public static void StartDismisser()
+        {
+            if (_timer != null) return;
+            _timer = new Timer { Interval = 120 };
+            _timer.Tick += (s, e) =>
+            {
+                var h = FindWindow("#32770", null);
+                if (h == IntPtr.Zero) return;
+                var cls = new StringBuilder(64); GetClassName(h, cls, 64);
+                if (cls.ToString() != "#32770") return;
+                Boxes.Add(TextOf(h));
+                PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
+            };
+            _timer.Start();
+        }
+
+        static void Pump(int ms)
+        {
+            var until = Environment.TickCount + ms;
+            while (Environment.TickCount < until) { Application.DoEvents(); System.Threading.Thread.Sleep(40); }
+        }
+
+        /// <summary>Lists every clickable control and whether it has a handler, then clicks the named ones and reports what each
+        /// answered, plus the text of every message box it opened.</summary>
+        public static void Run(Form f, params string[] clickThese)
+        {
+            StartDismisser();
+            Console.WriteLine("AUDIT --- controls ---");
+            foreach (var c in All(f))
+            {
+                string kind = c is Button ? "Button" : c is CheckBox ? "CheckBox" : c is LinkLabel ? "LinkLabel" : c is Label && HasClickHandler(c) ? "Link(Label)" : null;
+                if (kind == null) continue;
+                Console.WriteLine("AUDIT " + (HasClickHandler(c) ? "wired  " : "NOTWIRED") + " " + kind + " : " + c.Text);
+            }
+            foreach (var want in clickThese)
+            {
+                Control target = null;
+                foreach (var c in All(f)) if (string.Equals((c.Text ?? "").Trim(), want, StringComparison.OrdinalIgnoreCase)) { target = c; break; }
+                if (target == null) { Console.WriteLine("AUDIT click '" + want + "' -> not found"); continue; }
+                Boxes.Clear();
+                Console.WriteLine("AUDIT click '" + want + "' ...");
+                Click(target);
+                Pump(1200);
+                Console.WriteLine("AUDIT click '" + want + "' -> boxes: " + (Boxes.Count == 0 ? "(none)" : string.Join(" || ", Boxes.ToArray())));
+            }
+        }
+
+        static IEnumerable<Control> All(Control root)
+        {
+            foreach (Control c in root.Controls) { yield return c; foreach (var g in All(c)) yield return g; }
+        }
+    }
+}

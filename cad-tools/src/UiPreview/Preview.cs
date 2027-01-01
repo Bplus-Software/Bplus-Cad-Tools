@@ -82,6 +82,27 @@ namespace BPlus.LiveMap.Setup
                 catch (Exception e) { Console.WriteLine("case " + c.Name + " failed: " + e); }
                 finally { Manager.PreviewScale = 0f; Manager.PreviewWorkArea = Size.Empty; Manager.SimulateText = false; }
             }
+            // Last: build the window as his machine has it and press every button, to see what each one answers.
+            try
+            {
+                Manager.PreviewScale = 1.0f; Manager.PreviewWorkArea = new Size(1024, 728); Manager.SimulateText = true;
+                using (var f = Manager.Build(target, 1.0f))
+                {
+                    f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); f.Show(); Application.DoEvents();
+                    System.Threading.Thread.Sleep(200); Application.DoEvents();
+                    Audit.Run(f, "Check for updates", "Save the tool list", "Settings...", "Close");
+                    f.Hide();
+                }
+                using (var g = Manager.BuildSettings())
+                {
+                    g.StartPosition = FormStartPosition.Manual; g.Location = new Point(0, 0); g.Show(); Application.DoEvents();
+                    System.Threading.Thread.Sleep(200); Application.DoEvents();
+                    Audit.Run(g, "Save key", "Remove key", "Get a key...", "Save", "Cancel");
+                    g.Hide();
+                }
+            }
+            catch (Exception e) { Console.WriteLine("AUDIT failed: " + e); }
+            finally { Manager.PreviewScale = 0f; Manager.PreviewWorkArea = Size.Empty; Manager.SimulateText = false; Manager.PreviewFound = null; }
             return 0;
         }
     }
