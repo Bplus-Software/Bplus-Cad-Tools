@@ -166,3 +166,38 @@ public class GoogleParseTests
         foreach (var a in ar) { double dx = 5 - a[0], dy = 5 - a[1]; if (Math.Abs(dx) < 1e-9 && Math.Abs(dy) < 1e-9) continue; Assert.True(Math.Cos(a[2]) * dx + Math.Sin(a[2]) * dy > -1e-9); }
     }
 }
+
+public class MapUnitTests
+{
+    /// <summary>The exact point from his drawing: a Jeddah site in EPSG:32637. Read as metres it is Jeddah; read as feet it
+    /// lands in the Ethiopian highlands, which is the green terrain he saw on the map.</summary>
+    [Fact]
+    public void TheSamePointReadAsFeetLeavesTheZone()
+    {
+        var cs = CoordSys.FromEpsg(32637);
+        cs.UnitToMetre = 1.0;
+        double lon, lat; cs.ToLonLat(536757.002, 2370085.018, out lon, out lat);
+        Assert.Equal(39.3547, lon, 3);
+        Assert.Equal(21.4328, lat, 3);
+        Assert.True(cs.InAreaOfUse(lon, lat));
+
+        // Read as feet the same numbers land in the Ethiopian highlands: the green hills he saw on his map.
+        cs.UnitToMetre = 0.3048;
+        cs.ToLonLat(536757.002, 2370085.018, out lon, out lat);
+        Assert.Equal(35.9587, lon, 3);
+        Assert.Equal(6.5263, lat, 3);
+
+        // A UTM easting between 100 km and 900 km is metres, whatever the drawing's unit setting says.
+        Assert.True(Math.Abs(536757.002) >= 100000 && Math.Abs(536757.002) <= 900000);
+        Assert.False(Math.Abs(536757.002 / 0.3048) >= 100000 && Math.Abs(536757.002 / 0.3048) <= 900000);
+    }
+
+    [Fact]
+    public void AZoneKnowsItsOwnSixDegrees()
+    {
+        var z37 = CoordSys.FromEpsg(32637);
+        Assert.True(z37.InAreaOfUse(39.19, 21.5));    // Jeddah
+        Assert.False(z37.InAreaOfUse(33.35, 21.4));   // the same northing read in zone 36
+        Assert.True(CoordSys.FromEpsg(4326).InAreaOfUse(-180, 0));
+    }
+}

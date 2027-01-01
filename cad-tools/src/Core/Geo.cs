@@ -157,6 +157,21 @@ namespace BPlus.LiveMap.Core
         public double UnitToMetre { get; set; }
         readonly TransverseMercator _tm; LambertConic _lcc; readonly bool _ainElAbd; readonly bool _webMerc; Ellipsoid _shiftEll; double _sx, _sy, _sz, _rx, _ry, _rz;
         public HashSet<string> Groups = new HashSet<string>(); public bool Unverified { get; private set; } public string Region { get; private set; }
+        /// <summary>Central meridian of a projected system, in degrees. Zero means the system has none (geographic, Mercator).</summary>
+        public double Lon0Deg { get; private set; }
+        public bool IsProjectedMetric { get { return !IsGeographic && !_webMerc; } }
+
+        /// <summary>Whether a place is inside the area this system is meant for. A UTM zone is six degrees wide; a place
+        /// four degrees outside its central meridian is not that zone's business, which is how a wrong unit factor shows up:
+        /// metres read as feet move the point about 500 km, and the result leaves the zone.</summary>
+        public bool InAreaOfUse(double lon, double lat)
+        {
+            if (IsGeographic) return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+            if (_webMerc) return lat >= -85 && lat <= 85 && lon >= -180 && lon <= 180;
+            if (lat < -80 || lat > 84) return false;
+            if (Math.Abs(Lon0Deg) > 0.001) return Math.Abs(lon - Lon0Deg) <= 4.5;
+            return lon >= -180 && lon <= 180;
+        }
 
         CoordSys(int epsg, string name, TransverseMercator tm, bool ain, bool geo, bool webMerc)
         { Epsg = epsg; Name = name; _tm = tm; _ainElAbd = ain; IsGeographic = geo; _webMerc = webMerc; UnitToMetre = 1.0; }
@@ -173,7 +188,7 @@ namespace BPlus.LiveMap.Core
             if (epsg == 2318)
             {
                 var al = new CoordSys(epsg, "Ain el Abd / Aramco Lambert", null, true, false, false);
-                al._lcc = new LambertConic(Ellipsoid.International1924, 25.08951, 48, 17, 33, 0, 0);
+                al._lcc = new LambertConic(Ellipsoid.International1924, 25.08951, 48, 17, 33, 0, 0); al.Lon0Deg = 48;
                 al._shiftEll = Ellipsoid.International1924; al._sx = AinDx; al._sy = AinDy; al._sz = AinDz; return al;
             }
             if (epsg >= 9356 && epsg <= 9360)
@@ -188,7 +203,7 @@ namespace BPlus.LiveMap.Core
             {
                 double lon0 = epsg == 22991 ? 35 : epsg == 22992 ? 31 : 27, fe = epsg == 22991 ? 300000 : epsg == 22992 ? 615000 : 700000, fn = epsg == 22991 ? 1100000 : epsg == 22992 ? 810000 : epsg == 22993 ? 200000 : 1200000;
                 string nm = epsg == 22991 ? "Egypt 1907 / Blue Belt" : epsg == 22992 ? "Egypt 1907 / Red Belt" : epsg == 22993 ? "Egypt 1907 / Purple Belt" : "Egypt 1907 / Extended Purple Belt";
-                var c = new CoordSys(epsg, nm, new TransverseMercator(Ellipsoid.Helmert1906, lon0, 1.0, fe, fn, 30), true, false, false);
+                var c = new CoordSys(epsg, nm, new TransverseMercator(Ellipsoid.Helmert1906, lon0, 1.0, fe, fn, 30), true, false, false); c.Lon0Deg = lon0;
                 c._shiftEll = Ellipsoid.Helmert1906; c._sx = -130; c._sy = 110; c._sz = -13; c.Unverified = true; return c;
             }
             return null;
@@ -197,7 +212,8 @@ namespace BPlus.LiveMap.Core
         static CoordSys Utm(int epsg, int zone, bool north, Ellipsoid e, bool ain, string name)
         {
             double lon0 = zone * 6 - 183;
-            return new CoordSys(epsg, name, new TransverseMercator(e, lon0, 0.9996, 500000, north ? 0 : 10000000), ain, false, false);
+            var c = new CoordSys(epsg, name, new TransverseMercator(e, lon0, 0.9996, 500000, north ? 0 : 10000000), ain, false, false);
+            c.Lon0Deg = lon0; return c;
         }
 
         /// <summary>Every system the picker offers, with region and group.</summary>

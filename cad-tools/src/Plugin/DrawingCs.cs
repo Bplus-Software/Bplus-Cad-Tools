@@ -34,10 +34,61 @@ namespace BPlus.LiveMap
 
     sealed class PickedProvider : CsProvider
     {
-        readonly CoordSys _cs;
-        public PickedProvider(CoordSys cs) { _cs = cs; Source = "coordinate system saved in this drawing"; Description = "EPSG:" + cs.Epsg + " " + cs.Name; }
-        public override void ToLonLat(double x, double y, out double lon, out double lat) { _cs.ToLonLat(x, y, out lon, out lat); }
-        public override void FromLonLat(double lon, double lat, out double x, out double y) { _cs.FromLonLat(lon, lat, out x, out y); }
+        readonly CoordSys _cs; readonly double _declared; readonly object _gate = new object();
+        bool _decided; double _factor = 1.0;
+        public PickedProvider(CoordSys cs) : this(cs, cs.UnitToMetre) { }
+        public PickedProvider(CoordSys cs, double declaredUnitToMetre)
+        {
+            _cs = cs; _declared = declaredUnitToMetre > 0 ? declaredUnitToMetre : 1.0;
+            _cs.UnitToMetre = 1.0;
+            Source = "coordinate system saved in this drawing"; Description = "EPSG:" + cs.Epsg + " " + cs.Name;
+        }
+
+        /// <summary>Which unit factor turns the drawing's numbers into the system's metres. The drawing's own unit setting is
+        /// not proof: a drawing made in feet and then given metre values still says "feet", and reading metres as feet moves
+        /// the point about 500 km, which is what put a Jeddah site in the Ethiopian highlands. Both readings are tried once,
+        /// on the first point, and the one that lands inside the system's own area is used. When neither or both do, the
+        /// numbers are taken as metres, which is what a projected metric system stores.</summary>
+        double Factor(double x, double y)
+        {
+            lock (_gate)
+            {
+                if (_decided) return _factor;
+                _decided = true; _factor = 1.0;
+                if (Math.Abs(_declared - 1.0) > 1e-9 && _cs.IsProjectedMetric)
+                {
+                    bool utm = _cs.Name.IndexOf("UTM", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (utm)
+                    {
+                        // A UTM easting is between 100 km and 900 km and a northing under 10,000 km, whatever the drawing's
+                        // unit setting says. Numbers in that range are metres; numbers outside it are the drawing's own units.
+                        bool looksUtmMetres = Math.Abs(x) >= 100000 && Math.Abs(x) <= 900000 && y >= 0 && y <= 10000000;
+                        _factor = looksUtmMetres ? 1.0 : _declared;
+                    }
+                    else
+                    {
+                        bool okMetre = Lands(x, y, 1.0), okDeclared = Lands(x, y, _declared);
+                        _factor = okMetre && !okDeclared ? 1.0 : okDeclared && !okMetre ? _declared : 1.0;
+                    }
+                    Log.Write("Map units: the drawing says " + _declared + " m per unit; the point is read with " + _factor + " m per unit, so the map is drawn where the coordinates really are.");
+                }
+                _cs.UnitToMetre = _factor;
+                return _factor;
+            }
+        }
+
+        bool Lands(double x, double y, double unit)
+        {
+            try
+            {
+                _cs.UnitToMetre = unit;
+                double lon, lat; _cs.ToLonLat(x, y, out lon, out lat);
+                return _cs.InAreaOfUse(lon, lat);
+            }
+            catch { return false; }
+        }
+        public override void ToLonLat(double x, double y, out double lon, out double lat) { Factor(x, y); _cs.ToLonLat(x, y, out lon, out lat); }
+        public override void FromLonLat(double lon, double lat, out double x, out double y) { lock (_gate) { _decided = true; _cs.UnitToMetre = _factor; } _cs.FromLonLat(lon, lat, out x, out y); }
     }
 
     static class DrawingCs
