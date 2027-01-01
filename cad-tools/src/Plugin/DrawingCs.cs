@@ -122,6 +122,45 @@ namespace BPlus.LiveMap
         /// <summary>A sentence for the user when the drawing's unit setting and its coordinates disagree, or null.</summary>
         public static string UnitNote { get { return PickedProvider.Note; } }
 
+        /// <summary>Metres per drawing unit for lengths, areas and levels, decided the same way as the map. A metric grid whose
+        /// numbers are metres is read as metres even when the drawing's unit setting says feet, so a length the tools report is
+        /// the length that is really on the ground, and every tool agrees with the map and with the others.</summary>
+        public static double LengthToMetre(Database db)
+        {
+            double declared = UnitToMetre(db);
+            try
+            {
+                if (Math.Abs(declared - 1.0) < 1e-9) return declared;
+                double x, y;
+                if (!SamplePoint(db, out x, out y)) return declared;
+                var cs = CoordSys.FromEpsg(LoadEpsg(db));
+                if (cs != null && cs.IsProjectedMetric && cs.Name.IndexOf("UTM", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    double f = Core.MapUnits.ForUtm(x, y, declared);
+                    if (Math.Abs(f - declared) > 1e-9)
+                        PickedProvider.Note = "This drawing's unit setting says " + declared.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)
+                            + " m per unit, but its coordinates are metres, so lengths and areas are reported in metres. Check the drawing units with BPUNITS.";
+                    return f;
+                }
+                return declared;
+            }
+            catch { return declared; }
+        }
+
+        static bool SamplePoint(Database db, out double x, out double y)
+        {
+            x = y = 0;
+            try
+            {
+                var mn = db.Extmin; var mx = db.Extmax;
+                if (mn != null && mx != null && !double.IsNaN(mn.X) && !double.IsNaN(mx.X) &&
+                    Math.Abs(mx.X - mn.X) + Math.Abs(mx.Y - mn.Y) > 1e-9)
+                { x = (mn.X + mx.X) / 2; y = (mn.Y + mx.Y) / 2; return true; }
+            }
+            catch { }
+            return false;
+        }
+
         public static double UnitToMetre(Database db)
         {
             double factor = UnitsMath.ToMeters((int)db.Insunits);

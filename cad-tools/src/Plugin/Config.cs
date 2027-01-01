@@ -58,7 +58,7 @@ namespace BPlus.LiveMap
             try
             {
                 var doc = Autodesk.AutoCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument; if (doc == null) return TextHeight;
-                double unit = DrawingCs.UnitToMetre(doc.Database); if (!(unit > 0)) unit = 1;
+                double unit = DrawingCs.LengthToMetre(doc.Database); if (!(unit > 0)) unit = 1;
                 double ratio = PlotNaming.ParseScale(Convert.ToString(Autodesk.AutoCAD.ApplicationServices.Application.GetSystemVariable("CANNOSCALE")));
                 double h;
                 if (ratio > 1.0001) h = PaperTextMm * PlotNaming.DrawingUnitsPerPaperMm(ratio, unit);

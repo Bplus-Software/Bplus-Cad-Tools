@@ -160,7 +160,7 @@ namespace BPlus.LiveMap
         {
             Guard("BPCONVCS", () =>
             {
-                var doc = Doc; var ed = doc.Editor; var db = doc.Database; double unit = DrawingCs.UnitToMetre(db);
+                var doc = Doc; var ed = doc.Editor; var db = doc.Database; double unit = DrawingCs.LengthToMetre(db);
                 var st = new ConvState(); int cur = DrawingCs.LoadEpsg(db); st.From = cur > 0 ? cur : 32638; st.To = st.From == 4326 ? 32638 : 4326;
                 st.Ids = Sel.Peek(ed);
                 while (true)
@@ -228,7 +228,7 @@ namespace BPlus.LiveMap
         // Caller owns the same write transaction as native CRS assignment.
         public static void MoveAllModel(Database db, Transaction tr, CoordSys a, CoordSys b)
         {
-            double unit = DrawingCs.UnitToMetre(db); a.UnitToMetre = unit; b.UnitToMetre = unit;
+            double unit = DrawingCs.LengthToMetre(db); a.UnitToMetre = unit; b.UnitToMetre = unit;
             var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForRead);
             var entities = new List<Entity>();
             foreach (ObjectId id in ms)

@@ -361,7 +361,7 @@ namespace BPlus.LiveMap
             if (prov == null) { v.CsName = Ar.T("none"); v.NoteA = Ar.T("The drawing has no coordinate system. Set it first with the Coordinate system button."); return "No coordinate system."; }
             v.CsName = prov.Description ?? "";
             if (A.Count < 2) { v.NoteA = Ar.T("Select at least two points."); return "Select at least two points."; }
-            double u = DrawingCs.UnitToMetre(db); var sb = new StringBuilder();
+            double u = DrawingCs.LengthToMetre(db); var sb = new StringBuilder();
             double zsum = 0; int zc = 0; foreach (var p in A) if (p.P.HasZ && Math.Abs(p.P.Z) > 1e-9) { zsum += p.P.Z; zc++; }
             double h = zc > 0 ? zsum / zc * u : 0; v.MeanZ = zc > 0 ? h.ToString("F2", CultureInfo.InvariantCulture) + " m" : Ar.T("none (all Z are 0): elevation not applied");
             double sg = 0, sgr = 0; sb.AppendLine("Scale factor, grid to ground"); sb.AppendLine("Coordinate system: " + v.CsName); sb.AppendLine("Mean elevation used: " + h.ToString("F2", CultureInfo.InvariantCulture) + " m (height above the ellipsoid assumed; geoid height not applied)");

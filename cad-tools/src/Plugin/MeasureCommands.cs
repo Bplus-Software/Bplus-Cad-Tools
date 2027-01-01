@@ -59,7 +59,7 @@ namespace BPlus.LiveMap
             {
                 var doc = Doc; var ed = doc.Editor;
                 var p = PickChain(ed, "Start point of the line to measure: ", "Next point", 2, "finish"); if (p == null) return;
-                double toM = DrawingCs.UnitToMetre(doc.Database);
+                double toM = DrawingCs.LengthToMetre(doc.Database);
                 double h = MeasureMath.Length2D(p) * toM, sl = MeasureMath.Length3D(p) * toM;
                 var rows = new List<string[]> { new[] { "Points", p.Count.ToString() }, new[] { "Total length (horizontal)", M3(h) + " m" } };
                 if (Math.Abs(sl - h) > 1e-6) rows.Add(new[] { "Total length (slope, with Z)", M3(sl) + " m" });
@@ -80,7 +80,7 @@ namespace BPlus.LiveMap
             {
                 var doc = Doc; var ed = doc.Editor;
                 var p = PickChain(ed, "First corner of the area: ", "Next corner", 3, "close the area"); if (p == null) return;
-                var e = p.Select(q => q[0]).ToList(); var n = p.Select(q => q[1]).ToList(); double toM = DrawingCs.UnitToMetre(doc.Database); double a = Geo2D.PolygonArea(e, n) * toM * toM, per = Geo2D.Perimeter(e, n, true) * toM;
+                var e = p.Select(q => q[0]).ToList(); var n = p.Select(q => q[1]).ToList(); double toM = DrawingCs.LengthToMetre(doc.Database); double a = Geo2D.PolygonArea(e, n) * toM * toM, per = Geo2D.Perimeter(e, n, true) * toM;
                 bool cross = false; // simple check: any two non-adjacent edges cross
                 for (int i = 0; i < p.Count && !cross; i++) for (int j = i + 2; j < p.Count && !cross; j++) { if (i == 0 && j == p.Count - 1) continue; cross = Cross(p[i], p[(i + 1) % p.Count], p[j], p[(j + 1) % p.Count]); }
                 var rows = new List<string[]> { new[] { "Corners", p.Count.ToString() }, new[] { "Area", M3(a) + " m\u00B2" }, new[] { "Perimeter", M3(per) + " m" } };
@@ -104,7 +104,7 @@ namespace BPlus.LiveMap
                 var a = ed.GetPoint(Ar.T("\nFirst point (end of the first line): ")); if (a.Status != PromptStatus.OK) return;
                 var bo = new PromptPointOptions(Ar.T("\nCorner point (where the angle is): ")) { UseBasePoint = true, BasePoint = a.Value, UseDashedLine = true }; var b = ed.GetPoint(bo); if (b.Status != PromptStatus.OK) return;
                 var co = new PromptPointOptions(Ar.T("\nLast point (end of the second line): ")) { UseBasePoint = true, BasePoint = b.Value, UseDashedLine = true }; var c = ed.GetPoint(co); if (c.Status != PromptStatus.OK) return;
-                double toM = DrawingCs.UnitToMetre(doc.Database);
+                double toM = DrawingCs.LengthToMetre(doc.Database);
                 double ang = MeasureMath.AngleAt(a.Value.X, a.Value.Y, b.Value.X, b.Value.Y, c.Value.X, c.Value.Y);
                 double azBA = Geo2D.Azimuth(b.Value.X, b.Value.Y, a.Value.X, a.Value.Y), azBC = Geo2D.Azimuth(b.Value.X, b.Value.Y, c.Value.X, c.Value.Y);
                 var rows = new List<string[]> { new[] { "Angle at the corner", Geo2D.Dms(ang) + "   (" + ang.ToString("F4", CultureInfo.InvariantCulture) + "\u00B0)" }, new[] { "Other side", Geo2D.Dms(360 - ang) },
@@ -122,7 +122,7 @@ namespace BPlus.LiveMap
             Guard("BPPICK", () =>
             {
                 var doc = Doc; var ed = doc.Editor; var pts = new List<double[]>();
-                var cs = CoordSys.FromEpsg(DrawingCs.LoadEpsg(doc.Database)); if (cs != null) cs.UnitToMetre = DrawingCs.UnitToMetre(doc.Database);
+                var cs = CoordSys.FromEpsg(DrawingCs.LoadEpsg(doc.Database)); if (cs != null) cs.UnitToMetre = DrawingCs.LengthToMetre(doc.Database);
                 var p = PickChain(ed, "Pick a point: ", "Pick the next point", 1, "finish"); if (p == null) return;
                 var rows = new List<string[]>(); int k = 0; var inv = CultureInfo.InvariantCulture;
                 foreach (var q in p)

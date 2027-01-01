@@ -62,7 +62,9 @@ namespace BPlus.LiveMap
         // Existing quantity engines assume metric XYZ. Do not infer geometry units from INSUNITS.
         static bool ConfirmMetricQuantities(Document doc)
         {
-            if ((int)doc.Database.Insunits != UnitsMath.Meters)
+            // The drawing's unit setting is not proof of what its numbers mean: a drawing set to feet can hold metre values.
+            // What counts is the unit the coordinates really are in, decided once and used by the map and by every tool.
+            if (Math.Abs(DrawingCs.LengthToMetre(doc.Database) - 1.0) > 1e-9)
             {
                 System.Windows.Forms.MessageBox.Show(Ar.T("This tool needs a drawing verified in meters. The current drawing setting is not meters. No quantity was calculated."), Ar.T("B+ CAD Tools"));
                 return false;

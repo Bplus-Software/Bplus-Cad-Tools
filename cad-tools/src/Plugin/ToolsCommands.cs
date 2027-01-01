@@ -37,7 +37,7 @@ namespace BPlus.LiveMap
 
         static List<LenRow> LenRows(Document doc, ObjectId[] ids)
         {
-            var rows = new List<LenRow>(); double toM = DrawingCs.UnitToMetre(doc.Database);
+            var rows = new List<LenRow>(); double toM = DrawingCs.LengthToMetre(doc.Database);
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
                 foreach (var id in ids)
@@ -128,7 +128,7 @@ namespace BPlus.LiveMap
 
         static int LabelCurves(Document doc, ObjectId[] ids, bool len, bool area)
         {
-            int n = 0; double th = Config.TextH(), toM = DrawingCs.UnitToMetre(doc.Database);
+            int n = 0; double th = Config.TextH(), toM = DrawingCs.LengthToMetre(doc.Database);
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
