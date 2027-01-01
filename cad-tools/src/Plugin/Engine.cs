@@ -164,6 +164,17 @@ namespace BPlus.LiveMap
         public static void ForgetProvider(Document doc) { Providers.Remove(doc.Database); _renderedSig = ""; }
         public static void SetProvider(Document doc, CsProvider p) { Providers[doc.Database] = p; _renderedSig = ""; }
 
+        /// <summary>Draws the current view again with the quality just chosen, when the map is on.</summary>
+        public static void RedrawForQuality(Document doc)
+        {
+            if (doc == null) doc = AcApp.DocumentManager.MdiActiveDocument;
+            if (doc == null || !On) return;
+            try { DrawOnce(0); } catch (Exception e) { Log.Write("Redraw for quality: " + e.Message); }
+        }
+
+        /// <summary>The quality setting as the ribbon button shows it.</summary>
+        public static string QualityLabel { get { return Ar.T("Quality: ") + Ar.T(Config.QualityName()); } }
+
         /// <summary>Raised when the map is turned on or off, so the ribbon's map box can show which it is.</summary>
         public static event Action<bool> OnChanged;
 
@@ -316,8 +327,8 @@ namespace BPlus.LiveMap
                     if (r.Status != PromptStatus.OK) return;
                     id = r.ObjectId;
                 }
-                Point3d origin; Vector3d u, v; string why;
-                if (!MapImages.SavedMapExtent(doc, id, out origin, out u, out v, out why)) { Say(why ?? Ar.T("That is not a saved map."), true); return; }
+                Point3d origin; Vector3d u, v; string why; int pxW, pxH;
+                if (!MapImages.SavedMapExtent(doc, id, out origin, out u, out v, out why, out pxW, out pxH)) { Say(why ?? Ar.T("That is not a saved map."), true); return; }
                 var prov = ProviderFor(doc) ?? EnsureProvider(doc, true);
                 if (prov == null) { Say(Ar.T("This drawing has no coordinate system yet. Run BPGMAPCS to choose one."), true); return; }
                 var vi = new ViewInfo { Width = u.Length, Height = v.Length };
@@ -325,32 +336,210 @@ namespace BPlus.LiveMap
                 vi.RightDir = u.GetNormal();
                 try { var s = (Point2d)AcApp.GetSystemVariable("SCREENSIZE"); vi.ScreenH = (int)Math.Max(200, s.Y); } catch { vi.ScreenH = 900; }
                 vi.Signature = "raise|" + id.Handle + "|" + origin.X.ToString("F3") + "," + origin.Y.ToString("F3");
+                // How fine the saved map already is, from its own pixels: raising must never hand back a coarser picture. The old
+                // code planned from the screen height instead, so a map saved at a fine zoom was re-drawn at a coarse one and the
+                // quality visibly went down.
+                double lon0, lat0; prov.ToLonLat(origin.X + (u.X + v.X) / 2, origin.Y + (u.Y + v.Y) / 2, out lon0, out lat0);
+                int floorZoom = 0;
+                if (pxH > 0 && v.Length > 0) floorZoom = Mercator.ZoomFor(v.Length / pxH, lat0, Client.MaxZoom);
                 Plan plan;
-                try { plan = MakePlan(prov, vi); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
+                try { plan = MakePlan(prov, vi, 0, 0, floorZoom); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
+                if (floorZoom > 0 && plan.Zoom < floorZoom)
+                {
+                    Say(Ar.T("That saved map is already at the finest zoom this area can be captured at (") + Mercator.MetresPerPixel(lat0, floorZoom).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + Ar.T(" m per pixel). Nothing was changed."), true);
+                    return;
+                }
                 Say(Ar.T("Redrawing that saved map at the finest zoom the data allowance allows..."), true);
                 Task.Run(async () =>
                 {
                     Fetched f;
-                    try { f = await BuildImageAsync(plan, CancellationToken.None, z => MakePlan(prov, vi, 0, z)).ConfigureAwait(false); }
+                    try { f = await BuildImageAsync(plan, CancellationToken.None, z => MakePlan(prov, vi, 0, z, Math.Min(z, floorZoom))).ConfigureAwait(false); }
                     catch (Exception e) { f = new Fetched { Error = e.Message }; }
                     var got = f; var used = f.Plan ?? plan;
-                    _ui.Post(_ => FinishRaise(doc, used, got, id), null);
+                    _ui.Post(_ => FinishRaise(doc, used, got, id, floorZoom), null);
                 });
             }
             catch (Exception e) { Say("Could not redraw that map: " + e.Message, true); }
         }
 
-        static void FinishRaise(Document doc, Plan plan, Fetched f, ObjectId id)
+        static void FinishRaise(Document doc, Plan plan, Fetched f, ObjectId id, int floorZoom)
         {
             try
             {
                 if (f == null || f.Image == null) { Say(f != null && !string.IsNullOrEmpty(f.Error) ? f.Error : Ar.T("Nothing came back, so the saved map was not changed."), true); return; }
+                // Whatever went wrong, a raise never leaves a coarser map than the one that was there.
+                if (floorZoom > 0 && plan.Zoom < floorZoom) { Say(Ar.T("Esri has no finer pictures here, so the saved map was left exactly as it is."), true); return; }
                 byte[] png = MapImages.EncodePng(new PreparedTile { Pixels = f.Image, Width = plan.ImageWidth, Height = plan.ImageHeight }, AttributionLine());
                 bool ok = MapImages.ReplaceSavedMap(doc, id, png, plan.ImageOrigin, plan.ImageU, plan.ImageV);
-                Say(ok ? Ar.T("That saved map is redrawn at zoom ") + plan.Zoom + Ar.T(" and put back in its place.") : (MapImages.LastProblem ?? Ar.T("The saved map could not be replaced.")), true);
+                string res = "0.00";
+                try { double lo2, la2; var pr = ProviderFor(doc); if (pr != null) { pr.ToLonLat(plan.ImageOrigin.X, plan.ImageOrigin.Y, out lo2, out la2); res = Mercator.MetresPerPixel(la2, plan.Zoom).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture); } } catch { }
+                Say(ok ? Ar.T("That saved map is redrawn at zoom ") + plan.Zoom + Ar.T(" (") + res + Ar.T(" m per pixel) and put back in its place.") : (MapImages.LastProblem ?? Ar.T("The saved map could not be replaced.")), true);
                 try { doc.Editor.Regen(); doc.Editor.UpdateScreen(); } catch { }
             }
             catch (Exception e) { Say("Could not redraw that map: " + e.Message, true); }
+        }
+
+        /// <summary>Captures exactly the area he picks, at the finest zoom that fits the picture limits, whatever the screen happens
+        /// to show. The area is picked by two corners or by a closed polyline, the cost is shown before anything is downloaded,
+        /// and the picture is cut to the area itself, not to the tile grid that covers it.</summary>
+        public static void CaptureArea(Document doc) { CaptureArea(doc, 0); }
+
+        /// <summary>mode 0 asks what to do with the area, 1 downloads a new picture of it, 2 cuts the map already in the drawing
+        /// down to it. One tool for both, because a kept map and a cut map are now the same thing in the drawing.</summary>
+        public static void CaptureArea(Document doc, int mode)
+        {
+            try
+            {
+                if (doc == null) doc = AcApp.DocumentManager.MdiActiveDocument;
+                if (doc == null) return;
+                var ed = doc.Editor;
+                var prov = ProviderFor(doc) ?? EnsureProvider(doc, true);
+                if (prov == null) { Say(Ar.T("This drawing has no coordinate system yet. Run BPGMAPCS to choose one."), true); return; }
+                if (Config.UseEsri && string.IsNullOrEmpty(KeyStore.GetEsri())) { Say(Ar.T("No Esri key is saved yet. Run BPGMAPSET and paste your Esri key."), true); return; }
+
+                Point3d a, b;
+                var po = new PromptPointOptions(Ar.T("\nFirst corner of the area to capture (or type P for a closed polyline, or press Enter for the view you are looking at): "));
+                po.Keywords.Add("Polyline"); po.Keywords.Add("P"); po.AllowNone = true;
+                var r1 = ed.GetPoint(po);
+                if (r1.Status == PromptStatus.None)
+                {
+                    string vp; var vv = ReadView(doc, out vp);
+                    if (vv == null) { Say(vp ?? Ar.T("No view."), true); return; }
+                    double vx0 = double.MaxValue, vy0 = double.MaxValue, vx1 = double.MinValue, vy1 = double.MinValue;
+                    foreach (var q in vv.Corners) { vx0 = Math.Min(vx0, q.X); vy0 = Math.Min(vy0, q.Y); vx1 = Math.Max(vx1, q.X); vy1 = Math.Max(vy1, q.Y); }
+                    a = new Point3d(vx0, vy0, 0); b = new Point3d(vx1, vy1, 0);
+                }
+                else if (r1.Status == PromptStatus.Keyword)
+                {
+                    var sel = Sel.Get(ed, new PromptSelectionOptions { MessageForAdding = Ar.T("\nSelect the closed polyline that limits the area: ") }, "LWPOLYLINE,POLYLINE");
+                    if (sel.Status != PromptStatus.OK || sel.Value.Count == 0) return;
+                    double mx0 = double.MaxValue, my0 = double.MaxValue, mx1 = double.MinValue, my1 = double.MinValue;
+                    using (var tr = doc.Database.TransactionManager.StartTransaction())
+                    {
+                        var e = (Entity)tr.GetObject(sel.Value.Ids[0], OpenMode.ForRead);
+                        var ex = e.GeometricExtents;
+                        mx0 = ex.MinPoint.X; my0 = ex.MinPoint.Y; mx1 = ex.MaxPoint.X; my1 = ex.MaxPoint.Y;
+                        tr.Commit();
+                    }
+                    a = new Point3d(mx0, my0, 0); b = new Point3d(mx1, my1, 0);
+                }
+                else if (r1.Status == PromptStatus.OK)
+                {
+                    var r2 = ed.GetCorner(new PromptCornerOptions(Ar.T("\nOpposite corner: "), r1.Value));
+                    if (r2.Status != PromptStatus.OK) return;
+                    a = r1.Value; b = r2.Value;
+                }
+                else return;
+
+                double x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X), y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y);
+                if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6) { Say(Ar.T("That area has no size, so nothing was captured."), true); return; }
+
+                if (mode == 0) mode = MapImages.HasPicture(doc) ? AreaCaptureUi.Ask() : 1;
+                if (mode == 0) { Say(Ar.T("Nothing was captured."), true); return; }
+                if (mode == 2) { TrimToArea(doc, new Point3d(x0, y0, 0), new Point3d(x1, y1, 0)); return; }
+
+                var vi = new ViewInfo { Width = x1 - x0, Height = y1 - y0, ScreenH = 1000 };
+                vi.Corners[0] = new Point3d(x0, y0, 0); vi.Corners[1] = new Point3d(x1, y0, 0);
+                vi.Corners[2] = new Point3d(x1, y1, 0); vi.Corners[3] = new Point3d(x0, y1, 0);
+                vi.RightDir = Vector3d.XAxis;
+                vi.Signature = "area|" + x0.ToString("F3") + "," + y0.ToString("F3") + "|" + x1.ToString("F3") + "," + y1.ToString("F3");
+
+                double west = 999, east = -999, south = 999, north = -999;
+                foreach (var q in vi.Corners)
+                {
+                    double lo, la; prov.ToLonLat(q.X, q.Y, out lo, out la);
+                    west = Math.Min(west, lo); east = Math.Max(east, lo); south = Math.Min(south, la); north = Math.Max(north, la);
+                }
+                double cLon = (west + east) / 2, cLat = (south + north) / 2;
+
+                // The finest zoom whose picture can actually be built for this area: at most 400 tiles and at most 8192 px a side.
+                int zoom = Client.MaxZoom, nx = 1, ny = 1;
+                for (; zoom > 1; zoom--)
+                {
+                    TileSpan(west, south, east, north, zoom, out nx, out ny);
+                    if ((long)nx * ny <= 400 && (long)nx * TileComposite.TilePixels <= 8192 && (long)ny * TileComposite.TilePixels <= 8192) break;
+                }
+                long tiles = (long)nx * ny;
+                double mpp = Mercator.MetresPerPixel(cLat, zoom);
+                int pxW = nx * TileComposite.TilePixels, pxH = ny * TileComposite.TilePixels;
+                double estMb = tiles * 20.0 / 1024.0;
+
+                if (AreaCaptureUi.Show(x1 - x0, y1 - y0, zoom, mpp, pxW, pxH, tiles, estMb, Usage.MegabytesThisMonth, Config.CapMb) <= 0)
+                { Say(Ar.T("Nothing was captured."), true); return; }
+
+                Plan plan;
+                try { plan = MakePlan(prov, vi, 0, zoom, zoom); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
+                Say(Ar.T("Capturing the area at zoom ") + plan.Zoom + Ar.T(", ") + Mercator.MetresPerPixel(cLat, plan.Zoom).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + Ar.T(" m per pixel..."), true);
+                Task.Run(async () =>
+                {
+                    Fetched f;
+                    try { f = await BuildImageAsync(plan, CancellationToken.None, z => MakePlan(prov, vi, 0, z, z)).ConfigureAwait(false); }
+                    catch (Exception e) { f = new Fetched { Error = e.Message }; }
+                    var got = f; var used = f.Plan ?? plan;
+                    _ui.Post(_ => FinishAreaCapture(doc, used, got, x0, y0, x1, y1), null);
+                });
+            }
+            catch (Exception e) { Say("Could not capture that area: " + e.Message, true); }
+        }
+
+        static void FinishAreaCapture(Document doc, Plan plan, Fetched f, double x0, double y0, double x1, double y1)
+        {
+            try
+            {
+                if (f == null || f.Image == null)
+                {
+                    Say(f != null && !string.IsNullOrEmpty(f.Error) ? f.Error : Ar.T("Nothing to capture: no map picture came back."), true);
+                    return;
+                }
+                int w = plan.ImageWidth, h = plan.ImageHeight;
+                double uw = plan.ImageU.Length, vh = plan.ImageV.Length;
+                if (w <= 0 || h <= 0 || uw <= 0 || vh <= 0) { Say(Ar.T("The picture came back without a size, so nothing was captured."), true); return; }
+                int cx0 = (int)Math.Round((x0 - plan.ImageOrigin.X) / uw * w);
+                int cx1 = (int)Math.Round((x1 - plan.ImageOrigin.X) / uw * w);
+                int rowBottom = (int)Math.Round((y0 - plan.ImageOrigin.Y) / vh * h);
+                int rowTop = (int)Math.Round((y1 - plan.ImageOrigin.Y) / vh * h);
+                // Row 0 of the picture is the north edge, so a drawing Y counts down from the top.
+                int cy0 = Math.Max(0, h - rowTop), cy1 = Math.Min(h, h - rowBottom);
+                cx0 = Math.Max(0, cx0); cx1 = Math.Min(w, cx1);
+                if (cx1 - cx0 < 8 || cy1 - cy0 < 8) { Say(Ar.T("That area is too small to capture at this zoom."), true); return; }
+                byte[] crop = TileComposite.Crop(f.Image, w, h, cx0, cy0, cx1 - cx0, cy1 - cy0);
+                if (crop == null) { Say(Ar.T("The picture could not be cut to that area, so nothing was captured."), true); return; }
+                byte[] png = MapImages.EncodePng(new PreparedTile { Pixels = crop, Width = cx1 - cx0, Height = cy1 - cy0 }, AttributionLine());
+                bool ok = MapImages.AddCapture(doc, png, new Point3d(x0, y0, 0), new Vector3d(x1 - x0, 0, 0), new Vector3d(0, y1 - y0, 0));
+                if (ok) Say(Ar.T("Map ") + MapImages.LastCaptureNumber + Ar.T(" is the area you picked, at zoom ") + plan.Zoom + Ar.T(", ") + (cx1 - cx0) + " x " + (cy1 - cy0) + Ar.T(" pixels, saved beside the drawing in ") + MapImages.LastCaptureFile + Ar.T(". It opens without internet and it plots."), true);
+                else Say(MapImages.LastProblem ?? Ar.T("The map could not be captured."), true);
+                if (doc != null) { try { doc.Editor.Regen(); doc.Editor.UpdateScreen(); } catch { } }
+            }
+            catch (Exception e) { Say("Could not capture that area: " + e.Message, true); }
+        }
+
+        /// <summary>What Crop did before, kept inside the one tool: cut the map already in the drawing down to the picked area, with
+        /// no download at all, and either keep the rest as a saved map or delete it.</summary>
+        static void TrimToArea(Document doc, Point3d a, Point3d b)
+        {
+            try
+            {
+                if (!MapImages.HasPicture(doc)) { Say(Ar.T("There is no map in this drawing to cut. Choose Download to capture this area instead."), true); return; }
+                bool keep = true;
+                string mode = Config.CropRest;
+                if (mode == "delete") keep = false;
+                else if (mode == "keep") keep = true;
+                else
+                {
+                    var q = System.Windows.Forms.MessageBox.Show(
+                        Ar.T("The rest of the map: keep it or delete it?\n\nYes: keep it as a saved map beside the drawing.\nNo: delete it, so only the part you picked stays in the drawing."),
+                        Ar.T("B+ CAD Tools - live map"), System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button1);
+                    keep = q == System.Windows.Forms.DialogResult.Yes;
+                }
+                bool ok = MapImages.Crop(doc, a, b, keep, AttributionLine());
+                Say(ok
+                    ? (keep
+                        ? Ar.T("The map is cut down to the part you picked, and the whole map was kept as saved map ") + MapImages.LastCaptureNumber + Ar.T(" beside the drawing.")
+                        : Ar.T("The map is cut down to the part you picked. The rest was deleted."))
+                    : (MapImages.LastProblem ?? Ar.T("The map could not be cut.")), true);
+                try { doc.Editor.Regen(); doc.Editor.UpdateScreen(); } catch { }
+            }
+            catch (Exception e) { Say("Could not cut the map: " + e.Message, true); }
         }
 
         /// <summary>Cuts the map down to a part he picks, and asks what to do with the rest. The question is skipped when the
@@ -416,10 +605,14 @@ namespace BPlus.LiveMap
         // ---------- plan (UI thread) ----------
         static Plan MakePlan(CsProvider prov, ViewInfo vi) { return MakePlan(prov, vi, 0); }
         static Plan MakePlan(CsProvider prov, ViewInfo vi, int zoomBoost) { return MakePlan(prov, vi, zoomBoost, 0); }
+        static Plan MakePlan(CsProvider prov, ViewInfo vi, int zoomBoost, int maxZoom) { return MakePlan(prov, vi, zoomBoost, maxZoom, 0); }
 
         /// <summary>maxZoom above zero caps the zoom below the source's own top zoom: used when the source has no pictures
         /// at the top zoom over this area, so the same view is drawn one level lower instead of coming back empty.</summary>
-        static Plan MakePlan(CsProvider prov, ViewInfo vi, int zoomBoost, int maxZoom)
+        /// <summary>minZoom is a floor the picture must not fall below: raising a saved map must never hand back a coarser picture
+        /// than the one already in the drawing. TileComposite cannot build a picture over 8192 px, so the zoom is also lowered
+        /// until the picture fits instead of coming back empty.</summary>
+        static Plan MakePlan(CsProvider prov, ViewInfo vi, int zoomBoost, int maxZoom, int minZoom)
         {
             int top = maxZoom > 0 ? Math.Min(maxZoom, Client.MaxZoom) : Client.MaxZoom;
             var p = new Plan { Kind = Config.Kind, Opacity = Config.OpacityPercent, Flip = Config.FlipRows, View = vi };
@@ -436,8 +629,15 @@ namespace BPlus.LiveMap
             double cLat = (minLat + maxLat) / 2;
             double groundH = Haversine(Mid2(vi.Corners[0], vi.Corners[1]), Mid2(vi.Corners[3], vi.Corners[2]), prov);
             double mpp = groundH / vi.ScreenH;
-            int zoom = Mercator.ZoomFor(mpp, cLat, top);
-            int budget = zoomBoost >= 3 ? 150 : 96;
+            // The quality he picked is applied here, on the first draw: a higher setting starts one or two levels finer and is
+            // allowed more tiles, so High gives a high-quality map without a second Raise quality step.
+            int qual = Config.Quality;
+            int zoom = Mercator.ZoomFor(mpp, cLat, top) + (qual - 1) + zoomBoost;
+            if (zoom < 1) zoom = 1;
+            if (zoom > top) zoom = top;
+            if (minZoom > 0 && zoom < minZoom) zoom = Math.Min(minZoom, top);
+            int budget = qual >= 3 ? 400 : qual == 2 ? 200 : qual == 0 ? 48 : 96;
+            if (zoomBoost >= 3) budget = Math.Max(budget, 150);
             // As sharp as the data budget allows, up to the finest picture the source has: a small working view reaches the
             // source's top zoom instead of stopping at the screen's resolution.
             for (; ; )
@@ -448,6 +648,20 @@ namespace BPlus.LiveMap
             }
             if (zoom > top) zoom = top;
             p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, budget);
+            if (minZoom > 0 && zoom < Math.Min(minZoom, top))
+            {
+                // The floor matters more than the tile budget: the picture must not come back coarser than the one already there.
+                zoom = Math.Min(minZoom, top);
+                p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, Math.Max(budget, 2000));
+            }
+            // A picture wider or taller than this cannot be composed at all, so step down until it can.
+            for (int guard = 0; guard < 8 && zoom > 1; guard++)
+            {
+                int nx, ny; TileSpan(p.West, p.South, p.East, p.North, zoom, out nx, out ny);
+                if ((long)nx * TileComposite.TilePixels <= 8192 && (long)ny * TileComposite.TilePixels <= 8192) break;
+                zoom--;
+                p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, Math.Max(budget, 2000));
+            }
             p.Zoom = zoom;
             int gx0 = int.MaxValue, gy0 = int.MaxValue, gx1 = int.MinValue, gy1 = int.MinValue;
             double ux0 = double.MaxValue, uy0 = double.MaxValue, ux1 = double.MinValue, uy1 = double.MinValue;
@@ -489,6 +703,19 @@ namespace BPlus.LiveMap
                 p.ImageV = up * hMax;
             }
             return p;
+        }
+
+        /// <summary>Tiles across and down at a zoom, without building the list.</summary>
+        static void TileSpan(double west, double south, double east, double north, int z, out int nx, out int ny)
+        {
+            nx = ny = 0;
+            try
+            {
+                int x0 = (int)Math.Floor(Mercator.TileXf(west, z)), x1 = (int)Math.Floor(Mercator.TileXf(east, z));
+                int y0 = (int)Math.Floor(Mercator.TileYf(north, z)), y1 = (int)Math.Floor(Mercator.TileYf(south, z));
+                nx = Math.Max(1, x1 - x0 + 1); ny = Math.Max(1, y1 - y0 + 1);
+            }
+            catch { nx = ny = 1; }
         }
 
         /// <summary>How many tiles a zoom level would need for this box, without building the list.</summary>
@@ -590,21 +817,9 @@ namespace BPlus.LiveMap
                     try { prepared[t] = PlacedTile.Prepare(cached, null, plan.Opacity, false); f.FromCache++; continue; }
                     catch (Exception e) { Log.Write("Cached tile " + t + ": " + e.Message); }
                 }
-                var parent = TileKeys.Parent(t);
-                if (parent.Z >= 1)
-                {
-                    byte[] pdata;
-                    if (Cache.TryGetAny(TileKeys.For(plan.Kind, parent), out pdata))
-                    {
-                        try
-                        {
-                            var pp = PlacedTile.Prepare(pdata, null, plan.Opacity, false);
-                            byte[] q = TileResample.Quadrant(pp.Pixels, pp.Width, pp.Height, TileKeys.Quadrant(t), pp.Width, pp.Height);
-                            if (q != null) { prepared[t] = new PreparedTile { Pixels = q, Width = pp.Width, Height = pp.Height }; f.FromCoarser++; continue; }
-                        }
-                        catch (Exception e) { Log.Write("Coarser tile " + parent + ": " + e.Message); }
-                    }
-                }
+                // The finer tile is always asked for. Standing in a cached coarser tile here (which this code used to do) meant a
+                // raised zoom was drawn as an upscale of the level below and never fetched its own pictures, so raising the
+                // quality made the map blurrier. The coarser stand-in is now used only after a tile has actually failed.
                 toFetch.Add(t);
             }
 
@@ -789,6 +1004,18 @@ namespace BPlus.LiveMap
                     if (MapImages.OrderWasRepaired) { MapImages.OrderWasRepaired = false; Say(Ar.T("AutoCAD's draw order sorting was off in this drawing, which is why the map covered your work. It is on now, so the picture stays behind everything you draw."), true); }
                     Ribbon.SyncUsage();
                     if (droppedFrom > plan.Zoom) Say(Ar.T("Esri has no pictures at zoom ") + droppedFrom + Ar.T(" here, so the map is drawn at zoom ") + plan.Zoom + Ar.T("."), true);
+                    try
+                    {
+                        if (Config.Quality >= 2 || plan.Zoom >= Client.MaxZoom)
+                        {
+                            double lon1, lat1;
+                            var pr0 = ProviderFor(idoc) ?? null; double mppv = 0;
+                            if (pr0 != null) { pr0.ToLonLat(plan.ImageOrigin.X, plan.ImageOrigin.Y, out lon1, out lat1); mppv = Mercator.MetresPerPixel(lat1, plan.Zoom); }
+                            Say(Ar.T("Map quality ") + Config.QualityName() + Ar.T(": zoom ") + plan.Zoom + (mppv > 0 ? Ar.T(", ") + mppv.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + Ar.T(" m per pixel") : "")
+                                + (plan.Zoom >= Client.MaxZoom ? Ar.T(". That is the finest picture Esri has here.") : Ar.T(".")), true);
+                        }
+                    }
+                    catch { }
                     if (!_unitNoteShown && !string.IsNullOrEmpty(DrawingCs.UnitNote)) { _unitNoteShown = true; Say(Ar.T("The drawing's coordinate system: ") + DrawingCs.UnitNote, true); }
                     if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as an image on layer BPLUS_LIVEMAP and saved with the drawing, in a folder called BPLUS_MAP next to it: it does not plot, and it is removed when the map is turned off."), true); }
                     if (idoc != null) { try { idoc.Editor.Regen(); } catch { } idoc.Editor.UpdateScreen(); }

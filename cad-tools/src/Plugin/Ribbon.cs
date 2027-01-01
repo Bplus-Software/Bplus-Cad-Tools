@@ -149,7 +149,8 @@ namespace BPlus.LiveMap
             for (int i = 0; i < buttons.Length; i++)
             {
                 // The map data button carries a number rather than its own name, so its width is measured from the number.
-                string shown = buttons[i].Command.Trim() == "BPMAPUSAGE" && !string.IsNullOrEmpty(Engine.UsageLabel) ? Engine.UsageLabel : buttons[i].Label;
+                string shown = buttons[i].Command.Trim() == "BPMAPUSAGE" && !string.IsNullOrEmpty(Engine.UsageLabel) ? Engine.UsageLabel
+                    : buttons[i].Command.Trim() == "BPMAPQUALITY" ? Engine.QualityLabel : buttons[i].Label;
                 widths[i / rows] = Math.Max(widths[i / rows], RibbonLayout.StackWidth(Label(shown).Width));
             }
             return widths;
@@ -197,6 +198,29 @@ namespace BPlus.LiveMap
             catch (Exception e) { Log.Write("Map data button: " + e.Message); }
         }
 
+        static RibbonButton _qualityButton;
+
+        /// <summary>The quality button shows the setting itself ("Quality: High") and opens the four choices.</summary>
+        static RibbonButton QualityButton(RibbonLayout.Button b)
+        {
+            var t = new RibbonButton
+            {
+                Text = Engine.QualityLabel, ShowText = true, ShowImage = true,
+                Size = RibbonItemSize.Standard, Orientation = System.Windows.Controls.Orientation.Horizontal,
+                Image = Icon(16, b.Icon), LargeImage = Icon(32, b.Icon),
+                CommandHandler = new Cmd(b.Command), CommandParameter = b.Command, ToolTip = b.Tip
+            };
+            _qualityButton = t;
+            return t;
+        }
+
+        /// <summary>The quality button says what is chosen, so the setting is visible without opening anything.</summary>
+        public static void SyncQuality()
+        {
+            var t = _qualityButton; if (t == null) return;
+            try { t.Text = Engine.QualityLabel; } catch (Exception e) { Log.Write("Quality button: " + e.Message); }
+        }
+
         static void SyncMapToggle(bool on)
         {
             var t = _mapToggle;
@@ -234,7 +258,8 @@ namespace BPlus.LiveMap
                 for (int i = r; i < buttons.Length; i += rows)
                 {
                     var cmd = buttons[i].Command.Trim();
-                    var button = cmd == "BPGMAP" ? MapToggle(buttons[i]) : cmd == "BPMAPUSAGE" ? UsageButton(buttons[i]) : Button(buttons[i], false);
+                    var button = cmd == "BPGMAP" ? MapToggle(buttons[i]) : cmd == "BPMAPUSAGE" ? UsageButton(buttons[i])
+                        : cmd == "BPMAPQUALITY" ? QualityButton(buttons[i]) : Button(buttons[i], false);
                     button.Width = widths[i / rows];
                     rp.Items.Add(button);
                 }

@@ -15,7 +15,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.73-experimental";
+        public static string Version = "0.4.74-experimental";
         public void Initialize()
         {
             try
@@ -167,9 +167,15 @@ namespace BPlus.LiveMap
 
         [CommandMethod("BPMAPRAISE")] public static void RaiseQuality() { Guard("BPMAPRAISE", () => Engine.RaiseQuality(Doc)); }
 
-        [CommandMethod("BPMAPCROP")] public static void CropMap() { Guard("BPMAPCROP", () => Engine.CropMap(Doc)); }
+        [CommandMethod("BPMAPCROP")] public static void CropMap() { Guard("BPMAPCROP", () => Engine.CaptureArea(Doc, 2)); }
 
-        [CommandMethod("BPMAPCAPTURE")] public static void Capture() { Guard("BPMAPCAPTURE", () => Engine.Capture(Doc)); }
+        [CommandMethod("BPMAPCAPTURE")] public static void Capture() { Guard("BPMAPCAPTURE", () => Engine.CaptureArea(Doc, 0)); }
+
+        /// <summary>Captures exactly the area he picks, at its best quality, with the cost shown first.</summary>
+        [CommandMethod("BPMAPAREA")] public static void CaptureArea() { Guard("BPMAPAREA", () => Engine.CaptureArea(Doc)); }
+
+        /// <summary>Low, Normal, High or Very high: applied to the very next draw.</summary>
+        [CommandMethod("BPMAPQUALITY")] public static void MapQuality() { Guard("BPMAPQUALITY", () => MapQualityUi.Show(Doc)); }
 
         /// <summary>The map data counter in plain words, from the Maps panel and from the command line.</summary>
         [CommandMethod("BPMAPUSAGE", CommandFlags.Session)]

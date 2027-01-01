@@ -373,7 +373,13 @@ namespace BPlus.LiveMap
         /// <summary>The place of a saved map in the drawing, so it can be redrawn at a finer zoom without moving it.</summary>
         public static bool SavedMapExtent(Document doc, ObjectId id, out Point3d origin, out Vector3d u, out Vector3d v, out string why)
         {
-            origin = Point3d.Origin; u = Vector3d.XAxis; v = Vector3d.YAxis; why = null;
+            int pw, ph; return SavedMapExtent(doc, id, out origin, out u, out v, out why, out pw, out ph);
+        }
+
+        /// <summary>The same, and the picture's own size in pixels: that is what says how fine the saved map already is.</summary>
+        public static bool SavedMapExtent(Document doc, ObjectId id, out Point3d origin, out Vector3d u, out Vector3d v, out string why, out int pxW, out int pxH)
+        {
+            origin = Point3d.Origin; u = Vector3d.XAxis; v = Vector3d.YAxis; why = null; pxW = 0; pxH = 0;
             try
             {
                 if (doc == null || id.IsNull) { why = Ar.T("Select a saved map first, then run Raise quality again."); return false; }
@@ -389,6 +395,16 @@ namespace BPlus.LiveMap
                     if (!saved) { why = Ar.T("That picture is not one of the saved maps. Select a saved map and try again."); return false; }
                     var o = img.Orientation;
                     origin = o.Origin; u = o.Xaxis; v = o.Yaxis;
+                    try
+                    {
+                        using (var tr2 = doc.Database.TransactionManager.StartTransaction())
+                        {
+                            var def = tr2.GetObject(img.ImageDefId, OpenMode.ForRead, false) as RasterImageDef;
+                            if (def != null) { var sz = def.Size; pxW = (int)Math.Round(sz.X); pxH = (int)Math.Round(sz.Y); }
+                            tr2.Commit();
+                        }
+                    }
+                    catch (Exception e2) { Log.Write("Saved map pixel size: " + e2.Message); }
                     return u.Length > 0 && v.Length > 0;
                 }
             }

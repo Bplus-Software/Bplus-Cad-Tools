@@ -19,6 +19,18 @@ namespace BPlus.LiveMap
         /// <summary>What happens to the rest of the map when it is cut: ask, keep, or delete.</summary>
         public static string CropRest { get { var v = F.Get("cropRest", "ask"); return v == "keep" || v == "delete" ? v : "ask"; } set { F.Set("cropRest", value); F.Save(); } }
 
+        /// <summary>Map quality for every draw: 0 low, 1 normal (what the tool did before), 2 high, 3 very high. It is applied on
+        /// the first draw, so choosing High gives a high-quality map straight away instead of needing Raise quality afterwards.
+        /// A higher setting asks for a finer zoom and allows more tiles, which is more map data.</summary>
+        static int _quality = 1;   // always Normal when a session starts: it is a choice for the moment, not a saved setting
+        public static int Quality
+        {
+            get { return _quality; }
+            set { _quality = value < 0 ? 0 : value > 3 ? 3 : value; }
+        }
+        public static string QualityName(int q) { return q <= 0 ? "Low" : q == 1 ? "Normal" : q == 2 ? "High" : "Very high"; }
+        public static string QualityName() { return QualityName(Quality); }
+
         public static int CapMb { get { int v = F.GetInt("capMb", 100); return v < 1 ? 1 : v > 5000 ? 5000 : v; } set { F.Set("capMb", value); F.Save(); } }
         /// <summary>Image rows are handed to AutoCAD bottom row first unless this is turned off (BPGMAPFLIP).</summary>
         public static bool FlipRows { get { return F.GetInt("flipRows", 1) == 1; } set { F.Set("flipRows", value ? 1 : 0); F.Save(); } }
