@@ -91,7 +91,17 @@ namespace BPlus.LiveMap
         /// <summary>The B+ panels, packed onto as many tabs as the ribbon width needs. Labels are never hidden and panels never collapse.</summary>
         static List<RibbonTab> MakeTabs()
         {
-            var panels = RibbonLayout.Create(Ar.T);
+            var hidden = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try { foreach (var c in (Config.HiddenTools ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)) hidden.Add(c.Trim()); } catch { }
+            // What the window outside AutoCAD lists: the same buttons, written where it can read them.
+            try
+            {
+                var lines = new System.Collections.Generic.List<string>();
+                foreach (var row in RibbonLayout.Catalog(Ar.T)) lines.Add(string.Join("|", row));
+                System.IO.File.WriteAllLines(System.IO.Path.Combine(Paths.Dir, "tools.txt"), lines.ToArray());
+            }
+            catch (Exception e) { Log.Write("Writing the tool list: " + e.Message); }
+            var panels = RibbonLayout.Create(Ar.T, c => hidden.Contains(c));
             var widths = new List<double>();
             foreach (var panel in panels) widths.Add(MeasurePanel(panel));
             var counts = RibbonLayout.PackTabs(widths, AvailableWidth(), 2);   // he asked for two tabs at most

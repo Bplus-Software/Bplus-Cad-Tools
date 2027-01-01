@@ -7,14 +7,26 @@
     <LangVersion>10</LangVersion>
     <AssemblyName>BPlusCadTools-Setup</AssemblyName>
     <RootNamespace>BPlus.LiveMap.Setup</RootNamespace>
-    <AssemblyVersion>0.4.73.0</AssemblyVersion>
+    <AssemblyVersion>0.4.74.0</AssemblyVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- The icon file is included explicitly, so the default embedded-resource globbing is off. -->
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Net.Http" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Core\Usage.cs" Link="Core\Usage.cs" />
+    <Compile Include="..\Core\Update.cs" Link="Core\Update.cs" />
+    <Compile Include="..\Core\ShortcutChoice.cs" Link="Core\ShortcutChoice.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="$(BundleZip)" LogicalName="bundle.zip" />
+    <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
   </ItemGroup>
 </Project>

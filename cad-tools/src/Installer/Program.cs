@@ -35,13 +35,15 @@ namespace BPlus.LiveMap.Setup
             ["\n\nYou will see a B+ CAD Tools tab. Type BPCHECK to check the install."] = "\n\nسترى تبويب B+ CAD Tools. اكتب BPCHECK لفحص التثبيت.",
             [".\n\nRestart AutoCAD or Civil 3D. You will see a B+ CAD Tools tab. Type BPCHECK to check the install.\nInstall log: "] = ".\n\nأعد تشغيل AutoCAD أو Civil 3D. سترى تبويب B+ CAD Tools. اكتب BPCHECK لفحص التثبيت.\nسجل التثبيت: ",
             ["Uninstall failed:\n"] = "فشل الإزالة:\n",["\n\nClose AutoCAD and Civil 3D completely, then run it again.\n\nLog: "] = "\n\nأغلق AutoCAD وCivil 3D تمامًا ثم شغّل المثبّت تاني.\n\nالسجل: ",["The update was not installed because AutoCAD was still open. Your current version is unchanged."] = "لم يتم تثبيت التحديث لأن AutoCAD كان لسه مفتوح. نسختك الحالية زي ما هي.",["Install failed:\n"] = "فشل التثبيت:\n",
-            ["\n\nLog: "] = "\n\nالسجل: " };
+            ["\n\nLog: "] = "\n\nالسجل: ",
+            ["\n\nA B+ CAD Tools icon is on your desktop: it opens "] = "\n\nأيقونة B+ CAD Tools على سطح المكتب: تفتح ", [" with the tool loaded."] = " والأداة محمّلة." };
         static string Tr(string en) { string v; if (!System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("ar", StringComparison.OrdinalIgnoreCase)) return en; return Ar.TryGetValue(en, out v) ? v : en; }
         const string UninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\BPlusCadTools", LegacyUninstKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\BPlusLiveMap";
         static string LogPath { get { string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BPlus", "LiveMap"); Directory.CreateDirectory(d); return Path.Combine(d, "install-log.txt"); } }
         static void Log(string m) { try { File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + m + Environment.NewLine); } catch { } }
 
-        const string Version = "0.4.42";
+        // Read from the installer itself, so the version shown in Apps and features and in the messages is never stale.
+        static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
 
         sealed class WaitForm : Form
         {
@@ -99,15 +101,23 @@ namespace BPlus.LiveMap.Setup
         {
             bool silent = Array.Exists(args, a => a.Equals("/S", StringComparison.OrdinalIgnoreCase));
             bool un = Array.Exists(args, a => a.Equals("/U", StringComparison.OrdinalIgnoreCase));
+            bool manager = Array.Exists(args, a => a.Equals("/M", StringComparison.OrdinalIgnoreCase)) || args.Length == 0;
             bool confirmed = Array.Exists(args, a => a.Equals("/CONFIRMED", StringComparison.OrdinalIgnoreCase));
             Application.EnableVisualStyles();
             try
             {
                 string target = InstallLogic.DefaultTarget();
+                // Launched from the desktop icon (or with no arguments at all): the window outside AutoCAD, never an install.
+                if (manager && !un)
+                {
+                    if (Directory.Exists(target) || true) { Manager.Show(); return 0; }
+                }
                 if (un)
                 {
                     try { InstallLogic.Uninstall(target, Log); InstallLogic.Uninstall(InstallLogic.LegacyTarget(), Log); }
                     catch (Exception ux) { Log("UNINSTALL FAILED: " + ux); if (!silent) MessageBox.Show(Tr("Uninstall failed:\n") + ux.Message + Tr("\n\nClose AutoCAD and Civil 3D completely, then run it again.\n\nLog: ") + LogPath, "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Error); return 2; }
+                    try { Shortcut.Remove(Log); } catch (Exception sx) { Log("Desktop icon removal: " + sx.Message); }
+                    try { string mdir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BPlus", "CadTools"); if (Directory.Exists(mdir)) Directory.Delete(mdir, true); } catch (Exception mx) { Log("Removing the manager program: " + mx.Message); }
                     try { Registry.CurrentUser.DeleteSubKeyTree(UninstKey, false); Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstKey, false); } catch { }
                     if (!silent) MessageBox.Show(Tr("B+ CAD Tools was removed. Your Google key and settings were kept in ") + Path.GetDirectoryName(LogPath) + Tr(".\nRestart AutoCAD."), "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
@@ -154,6 +164,21 @@ namespace BPlus.LiveMap.Setup
                         if (rr != DialogResult.Retry) throw;
                     }
                 }
+                // The desktop icon opens our own window outside AutoCAD: update, settings, and add to AutoCAD. The program is
+                // copied out of the setup file, so the icon keeps working after the setup file is deleted, and it is re-created on
+                // every install, so an in-app update from an older version puts the icon there too.
+                BPlus.LiveMap.Core.CadProduct iconProduct = null;
+                string managerExe = null;
+                try
+                {
+                    string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BPlus", "CadTools");
+                    Directory.CreateDirectory(dir);
+                    managerExe = Path.Combine(dir, "BPlusCadTools.exe");
+                    File.Copy(Assembly.GetExecutingAssembly().Location, managerExe, true);
+                    Log("Manager program: " + managerExe);
+                }
+                catch (Exception me) { Log("Copying the manager program: " + me.Message); }
+                try { iconProduct = Shortcut.Create(managerExe ?? Assembly.GetExecutingAssembly().Location, target, Log); } catch (Exception se) { Log("Desktop icon failed: " + se); }
                 using (var k = Registry.CurrentUser.CreateSubKey(UninstKey))
                 {
                     string exe = Assembly.GetExecutingAssembly().Location;
@@ -171,12 +196,13 @@ namespace BPlus.LiveMap.Setup
                 Log("Install finished OK.");
                 if (!silent)
                 {
+                    string iconLine = iconProduct != null ? Tr("\n\nA B+ CAD Tools icon is on your desktop: it opens ") + iconProduct.Name + Tr(" with the tool loaded.") : "";
                     if (reopen.Count > 0)
                     {
-                        if (MessageBox.Show(Tr("Installed ") + Version + Tr(".\n\nOpen AutoCAD again now?") + (drawings.Count > 0 ? Tr(" Your ") + drawings.Count + Tr(" saved drawing(s) will be opened again.") : Tr(" (Your earlier drawings are not reopened.)")) + Tr("\n\nYou will see a B+ CAD Tools tab. Type BPCHECK to check the install."), "B+ CAD Tools", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                        if (MessageBox.Show(Tr("Installed ") + Version + iconLine + Tr(".\n\nOpen AutoCAD again now?") + (drawings.Count > 0 ? Tr(" Your ") + drawings.Count + Tr(" saved drawing(s) will be opened again.") : Tr(" (Your earlier drawings are not reopened.)")) + Tr("\n\nYou will see a B+ CAD Tools tab. Type BPCHECK to check the install."), "B+ CAD Tools", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                             foreach (var exe in reopen) { try { string a = (cadExe != null && string.Equals(exe, cadExe, StringComparison.OrdinalIgnoreCase)) ? string.Join(" ", drawings.ConvertAll(d => "\"" + d + "\"").ToArray()) : ""; System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, a) { UseShellExecute = true }); } catch (Exception ex) { Log("Reopen failed: " + ex.Message); } }
                     }
-                    else MessageBox.Show(Tr("Installed ") + Version + Tr(".\n\nRestart AutoCAD or Civil 3D. You will see a B+ CAD Tools tab. Type BPCHECK to check the install.\nInstall log: ") + LogPath, "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    else MessageBox.Show(Tr("Installed ") + Version + iconLine + Tr(".\n\nRestart AutoCAD or Civil 3D. You will see a B+ CAD Tools tab. Type BPCHECK to check the install.\nInstall log: ") + LogPath, "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 return 0;
             }

@@ -23,11 +23,34 @@ namespace BPlus.LiveMap
             public readonly Button[] Buttons;
             public Panel(string title, bool large, Button[] buttons) { Title = title; Large = large; Buttons = buttons; }
         }
-        public static Panel[] Create(Func<string, string> translate)
+        /// <summary>Everything the ribbon can show, as command, panel, label and what it does. The B+ CAD Tools window lists the
+        /// same things and writes the hidden ones into the settings, so the two can never disagree.</summary>
+        public static System.Collections.Generic.List<string[]> Catalog(Func<string, string> translate)
+        {
+            var list = new System.Collections.Generic.List<string[]>();
+            foreach (var panel in Create(translate, null))
+                foreach (var b in panel.Buttons)
+                    list.Add(new[] { panel.Title, b.Command.Trim(), b.Label, b.Tip });
+            return list;
+        }
+
+        /// <summary>hidden: command names not to show, or null for everything.</summary>
+        public static Panel[] Create(Func<string, string> translate) { return Create(translate, null); }
+
+        public static Panel[] Create(Func<string, string> translate, Func<string, bool> hidden)
         {
             Button L(string fullLabel, string command, string icon, string tip, string shortLabel = null) =>
                 new Button(translate(shortLabel ?? fullLabel), translate(fullLabel), command, icon, translate(tip));
-            Panel P(string title, bool large, params Button[] buttons) => new Panel(translate(title), large, buttons);
+            Panel P(string title, bool large, params Button[] buttons)
+            {
+                if (hidden != null)
+                {
+                    var keep = new System.Collections.Generic.List<Button>();
+                    foreach (var b in buttons) if (!hidden(b.Command.Trim())) keep.Add(b);
+                    buttons = keep.ToArray();
+                }
+                return new Panel(translate(title), large, buttons);
+            }
             return new[]
             {
                 P("Points", false, L("Import points", "BPIMPORT ", "import", "Import a points file (txt, csv, xlsx) as points with codes and layers"), L("Show / hide", "BPISOLATE ", "layers", "Show or hide point categories"), L("Connect points", "BPCONNECT ", "connect", "Draw lines through points by code and point number"), L("Vertices to points", "BPVERTS ", "verts", "Make a numbered point at every vertex", "Verts to points"), L("Convert points", "BPCONVPTS ", "convpts", "Convert AutoCAD points to Civil 3D COGO points and back. Needs Civil 3D"), L("QA / QC", "BPQAQC ", "qa", "Check points: repeated numbers, duplicates, missing code or elevation, spikes"), L("Shift", "BPSHIFT ", "shift", "Move the selection by dE, dN, dZ, or orient a plan: by one point, or by several points with real coordinates")),

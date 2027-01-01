@@ -31,6 +31,10 @@ namespace BPlus.LiveMap
         public static string QualityName(int q) { return q <= 0 ? "Low" : q == 1 ? "Normal" : q == 2 ? "High" : "Very high"; }
         public static string QualityName() { return QualityName(Quality); }
 
+        /// <summary>Tools he has chosen not to show in AutoCAD, as command names. Empty means everything is shown, which is how
+        /// the ribbon has always been. The choice is reversible at any time from the B+ CAD Tools window.</summary>
+        public static string HiddenTools { get { return F.Get("hiddenTools", ""); } set { F.Set("hiddenTools", value ?? ""); F.Save(); } }
+
         public static int CapMb { get { int v = F.GetInt("capMb", 100); return v < 1 ? 1 : v > 5000 ? 5000 : v; } set { F.Set("capMb", value); F.Save(); } }
         /// <summary>Image rows are handed to AutoCAD bottom row first unless this is turned off (BPGMAPFLIP).</summary>
         public static bool FlipRows { get { return F.GetInt("flipRows", 1) == 1; } set { F.Set("flipRows", value ? 1 : 0); F.Save(); } }
