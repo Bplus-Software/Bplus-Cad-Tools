@@ -74,167 +74,238 @@ namespace BPlus.LiveMap.Setup
             return list;
         }
 
-        public static void Show()
+        /// <summary>The window, built but not shown, so it can also be rendered on a test machine without AutoCAD. It sizes itself
+        /// from the real DPI, caps itself to the screen's work area, and scrolls its rows when they do not fit: a large text scale
+        /// or a small screen must never cut a button label or hide the bottom of the window behind the taskbar.</summary>
+        /// <summary>Set by the preview harness to test the layout at a text scale and a screen size other than the real one.</summary>
+        public static float PreviewScale = 0f;
+        public static Size PreviewWorkArea = Size.Empty;
+
+        public static Form Build(string target) { return Build(target, PreviewScale); }
+
+        /// <summary>scale: 0 uses the screen's own DPI; anything else is the factor the preview harness asks for.</summary>
+        public static Form Build(string target, float scale)
         {
-            Application.EnableVisualStyles();
-            string target = InstallLogic.DefaultTarget();
-            using (var f = new Form
+            var f = new Form
             {
                 Text = "B+ CAD Tools", BackColor = Bar, ForeColor = Text, Font = Body,
                 FormBorderStyle = FormBorderStyle.FixedSingle, MaximizeBox = false, StartPosition = FormStartPosition.CenterScreen,
-                ClientSize = new Size(660, 786), ShowInTaskbar = true
-            })
+                ClientSize = new Size(660, 786), ShowInTaskbar = true, ShowIcon = true
+            };
+            try { var ic = AppIcon(target); if (ic != null) f.Icon = ic; } catch { }
+
+            var bar = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = Bar };
+            var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Bar };
+            f.Controls.Add(body); f.Controls.Add(bar); bar.BringToFront(); body.BringToFront();
+
+            // header
+            var logo = new PictureBox { Left = 24, Top = 24, Width = 52, Height = 52, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent };
+            try { var ic = AppIcon(target); if (ic != null) logo.Image = ic.ToBitmap(); } catch { }
+            var title = L("B+ CAD Tools", 92, 24, 300, Head); title.Height = 30;
+            var sub = L("Version " + Version + "  -  for AutoCAD and Civil 3D 2021 to 2026, for this Windows user", 93, 58, 540, Sub, Dim);
+            body.Controls.AddRange(new Control[] { logo, title, sub });
+
+            var state = Pane(20, 98, 620, 132);
+            var found = L("", 18, 14, 560, Bold);
+            var addedLbl = L("", 18, 40, 560, Body, Dim);
+            var hint = L("", 18, 64, 570, Sub, Dim); hint.Height = 34;
+            var addBtn = B("Add to AutoCAD", 18, 90, 0, true);
+            var updBtn = B("Check for updates", 190, 90, 0);
+            var setBtn = B("Settings...", 362, 90, 0);
+            state.Controls.AddRange(new Control[] { found, addedLbl, hint, addBtn, updBtn, setBtn });
+            body.Controls.Add(state);
+
+            Action<Button> fit = b => { b.Width = Math.Max(90, TextRenderer.MeasureText(b.Text, b.Font).Width + 34); };
+            fit(addBtn); fit(updBtn); fit(setBtn);
+            updBtn.Left = addBtn.Right + 12; setBtn.Left = updBtn.Right + 12;
+
+            Action refresh = () =>
             {
-                // ---- header
+                var best = ShortcutChoice.Best(Shortcut.FindProducts(null));
+                bool added = Added(target);
+                found.Text = best == null ? "No AutoCAD or Civil 3D found on this computer" : "AutoCAD found: " + best.Name;
+                addedLbl.Text = added ? "Added to AutoCAD. The B+ CAD Tools tab appears when AutoCAD starts." : "Not added to AutoCAD yet.";
+                hint.Text = added ? "Nothing else is needed. Update it here whenever a newer version is out."
+                                  : "Press Add to AutoCAD and the tab appears the next time AutoCAD or Civil 3D starts.";
+                addBtn.Enabled = !added && best != null;
+                addBtn.Text = added ? "Added" : "Add to AutoCAD"; fit(addBtn);
+            };
+            refresh();
+
+            var toolsCard = Pane(20, 242, 620, 306);
+            toolsCard.Controls.Add(L("Tools in AutoCAD", 18, 12, 300, Bold));
+            toolsCard.Controls.Add(L("Untick a tool to take it off the ribbon. Tick it again to bring it back: nothing is removed or lost.", 18, 36, 580, Sub, Dim));
+            var list = new CheckedListBox
+            {
+                Left = 18, Top = 62, Width = 584, Height = 156, BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.None,
+                CheckOnClick = true, Font = Body, IntegralHeight = false
+            };
+            var detail = L("", 18, 224, 584, Sub, Dim); detail.Height = 34;
+            var tools = ReadTools();
+            var hiddenNow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try { foreach (var c in (new KvFile(SettingsPath).Get("hiddenTools", "") ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)) hiddenNow.Add(c.Trim()); } catch { }
+            foreach (var t in tools)
+            {
+                int i = list.Items.Add(t[2]);
+                list.SetItemChecked(i, !hiddenNow.Contains(t[1]));
+            }
+            if (tools.Count == 0) list.Items.Add("Start AutoCAD or Civil 3D once, then open this window again to see the tool list.");
+            list.SelectedIndexChanged += (s2, e2) =>
+            {
+                int i = list.SelectedIndex;
+                detail.Text = (i >= 0 && i < tools.Count) ? tools[i][0] + "   -   " + tools[i][3] : "";
+            };
+            if (list.Items.Count > 0) list.SelectedIndex = 0;
+            var saveTools = B("Save the tool list", 18, 264, 0, true, 30); fit(saveTools);
+            var toolsNote = L("", saveTools.Right + 12, 270, 410, Sub, Dim);
+            toolsCard.Controls.AddRange(new Control[] { list, detail, saveTools, toolsNote });
+            body.Controls.Add(toolsCard);
+
+            var about = Pane(20, 560, 620, 150);
+            about.Controls.Add(L("B+ CAD Tools " + Version, 18, 12, 300, Bold));
+            about.Controls.Add(L("Early experimental version for AutoCAD and Civil 3D 2021 to 2026.", 18, 34, 560, Sub, Dim));
+            about.Controls.Add(Link("Updates: github.com/Bplus-Software/Bplus-Cad-Tools", Releases, 18, 58, 560));
+            about.Controls.Add(Link("GitHub page", Org, 18, 84, 110));
+            about.Controls.Add(Link("Facebook page", Facebook, 130, 84, 130));
+            about.Controls.Add(Link("YouTube channel", YouTube, 262, 84, 140));
+            about.Controls.Add(Link("Mail me", Mail, 404, 84, 110));
+            about.Controls.Add(L("Please pray for my father (Helmi Saadoun): mercy and forgiveness.", 18, 114, 560, Sub, Dim));
+            body.Controls.Add(about);
+            body.AutoScrollMinSize = new Size(0, 716);
+
+            var status = L("", 18, 14, 470, Sub, Dim);
+            var close = B("Close", 0, 8, 0); fit(close);
+            bar.Controls.AddRange(new Control[] { status, close });
+            close.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            Action place = () => { close.Left = bar.ClientSize.Width - close.Width - 18; };
+            bar.Resize += (s, e) => place();
+
+            // The window's own size follows the real DPI, then is capped to the work area; the body scrolls if the rows are taller.
+            Action sizeUp = () =>
+            {
+                float sc = scale > 0 ? scale : 1f;
+                if (scale <= 0) { try { using (var g = f.CreateGraphics()) sc = Math.Max(1f, g.DpiY / 96f); } catch { } }
+                if (sc > 1.01f)
+                {
+                    // The text is bigger on a scaled screen (a point size is physical), so the fonts are scaled with the boxes;
+                    // measuring the buttons again after that is what stops a label being cut off.
+                    ScaleFonts(f, sc);
+                    ScaleAll(body, sc); ScaleAll(bar, sc);
+                    fit(addBtn); fit(updBtn); fit(setBtn); fit(saveTools); fit(close);
+                    updBtn.Left = addBtn.Right + 12; setBtn.Left = updBtn.Right + 12;
+                    toolsNote.Left = saveTools.Right + 12;
+                }
+                var wa = PreviewWorkArea.IsEmpty ? Screen.FromControl(f).WorkingArea : new Rectangle(0, 0, PreviewWorkArea.Width, PreviewWorkArea.Height);
+                int w = Math.Min((int)Math.Ceiling(660 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(786 * sc), wa.Height - 40);
+                f.Size = new Size(w + (f.Width - f.ClientSize.Width), h + (f.Height - f.ClientSize.Height));
+                f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
+                body.AutoScrollMinSize = new Size(0, (int)Math.Ceiling(716 * sc));
+                place();
+            };
+            f.Load += (s, e) => sizeUp();
+            f.Shown += (s, e) => sizeUp();
+            close.Click += (s, e) => f.Close();
+            f.CancelButton = close;
+
+            addBtn.Click += (s, e) =>
+            {
+                if (CadRunning()) { MessageBox.Show(f, "AutoCAD or Civil 3D is open. Close it completely, then press Add to AutoCAD again.\n\nNothing was changed.", "B+ CAD Tools"); return; }
                 try
                 {
-                    string ico = Path.Combine(target, "Contents", "BPlusCadTools.ico");
-                    if (File.Exists(ico))
-                        f.Controls.Add(new PictureBox { Left = 24, Top = 26, Width = 52, Height = 52, SizeMode = PictureBoxSizeMode.Zoom, Image = new Icon(ico).ToBitmap(), BackColor = Color.Transparent });
+                    using (var bundle = Assembly.GetExecutingAssembly().GetManifestResourceStream("bundle.zip"))
+                    {
+                        if (bundle == null) throw new InvalidOperationException("The program is damaged: its package is missing. Download the setup again from the releases page.");
+                        InstallLogic.Install(bundle, target, null);
+                    }
+                    MessageBox.Show(f, "B+ CAD Tools is added. Start AutoCAD or Civil 3D: the B+ CAD Tools tab appears, and BPCHECK checks the install.", "B+ CAD Tools");
                 }
-                catch { }
-                var title = L("B+ CAD Tools", 92, 26, 300, Head); title.Height = 30;
-                var sub = L("Version " + Version + "  -  for AutoCAD and Civil 3D 2021 to 2026, for this Windows user", 93, 60, 540, Sub, Dim);
-                f.Controls.AddRange(new Control[] { title, sub });
-
-                // ---- state card
-                var state = Pane(20, 100, 620, 132);
-                var found = L("", 18, 14, 560, Bold);
-                var addedLbl = L("", 18, 40, 560, Body, Dim);
-                var hint = L("", 18, 64, 570, Sub, Dim); hint.Height = 34;
-                var addBtn = B("Add to AutoCAD", 18, 90, 160, true);
-                var updBtn = B("Check for updates", 190, 90, 160);
-                var setBtn = B("Settings...", 362, 90, 110);
-                state.Controls.AddRange(new Control[] { found, addedLbl, hint, addBtn, updBtn, setBtn });
-                f.Controls.Add(state);
-
-                Action refresh = () =>
-                {
-                    var best = ShortcutChoice.Best(Shortcut.FindProducts(null));
-                    bool added = Added(target);
-                    found.Text = best == null ? "No AutoCAD or Civil 3D found on this computer" : "AutoCAD found: " + best.Name;
-                    addedLbl.Text = added ? "Added to AutoCAD. The B+ CAD Tools tab appears when AutoCAD starts." : "Not added to AutoCAD yet.";
-                    hint.Text = added
-                        ? "Nothing else is needed. Update it here whenever a newer version is out."
-                        : "Press Add to AutoCAD and the tab appears the next time AutoCAD or Civil 3D starts.";
-                    addBtn.Enabled = !added && best != null;
-                    addBtn.Text = added ? "Added" : "Add to AutoCAD";
-                };
+                catch (Exception ex) { MessageBox.Show(f, "Could not add it:\n" + ex.Message, "B+ CAD Tools"); }
                 refresh();
+            };
 
-                // ---- tools card
-                var toolsCard = Pane(20, 244, 620, 306);
-                toolsCard.Controls.Add(L("Tools in AutoCAD", 18, 12, 300, Bold));
-                toolsCard.Controls.Add(L("Untick a tool to take it off the ribbon. Tick it again to bring it back: nothing is removed or lost.", 18, 36, 580, Sub, Dim));
-                var list = new CheckedListBox
+            updBtn.Click += (s, e) =>
+            {
+                updBtn.Enabled = false; status.Text = "Checking GitHub for a newer version..."; Application.DoEvents();
+                try
                 {
-                    Left = 18, Top = 62, Width = 584, Height = 156, BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.None,
-                    CheckOnClick = true, Font = Body, IntegralHeight = false
-                };
-                // The row carries the tool's name only: a long description used to run past the edge of the list. The full sentence
-                // for the tool he is looking at sits just under the list, on two lines, and wraps.
-                var detail = L("", 18, 224, 584, Sub, Dim); detail.Height = 34;
-                var tools = ReadTools();
-                var hiddenNow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                try { foreach (var c in (new KvFile(SettingsPath).Get("hiddenTools", "") ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)) hiddenNow.Add(c.Trim()); } catch { }
-                foreach (var t in tools)
-                {
-                    string command = t[1], label = t[2], tip = t[3], panel = t[0];
-                    int i = list.Items.Add(label);
-                    list.SetItemChecked(i, !hiddenNow.Contains(command));
+                    using (var http = new HttpClient())
+                    {
+                        http.Timeout = TimeSpan.FromSeconds(25);
+                        http.DefaultRequestHeaders.Add("User-Agent", "BPlusCadTools-Manager");
+                        var newest = Updater.Newest(http.GetStringAsync(Updater.ReleasesUrl).GetAwaiter().GetResult());
+                        if (newest == null) { status.Text = "No release could be read from GitHub."; return; }
+                        if (!Updater.IsNewer(newest, Version)) { status.Text = "You have the newest version (" + Version + ")."; return; }
+                        if (MessageBox.Show(f, "Version " + newest.Version + " is available; you have " + Version + ".\n\nDownload and run its setup now? AutoCAD is asked to close the usual way first, so you can save your drawings there.", "B+ CAD Tools", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1) != DialogResult.Yes) { status.Text = "Update cancelled."; return; }
+                        status.Text = "Downloading " + newest.Version + "..."; Application.DoEvents();
+                        byte[] sums = http.GetByteArrayAsync(newest.SumsUrl).GetAwaiter().GetResult();
+                        byte[] setup = http.GetByteArrayAsync(newest.InstallerUrl).GetAwaiter().GetResult();
+                        string want = Updater.HashFor(System.Text.Encoding.UTF8.GetString(sums), Updater.InstallerAsset), got;
+                        using (var ms = new MemoryStream(setup)) got = Updater.Sha256Hex(ms);
+                        if (!string.Equals(want, got, StringComparison.OrdinalIgnoreCase))
+                        {
+                            status.Text = "The download did not match its checksum, so nothing was run.";
+                            MessageBox.Show(f, "The downloaded setup does not match the checksum published with it, so it was not run. Try again later.", "B+ CAD Tools");
+                            return;
+                        }
+                        string file = Path.Combine(Path.GetTempPath(), "BPlusCadTools-Setup-" + newest.Version + ".exe");
+                        File.WriteAllBytes(file, setup);
+                        status.Text = "Starting the setup for " + newest.Version + "...";
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
+                        status.Text = "The setup window is open: finish the update there.";
+                    }
                 }
-                if (tools.Count == 0) list.Items.Add("Start AutoCAD or Civil 3D once, then open this window again to see the tool list.");
-                list.SelectedIndexChanged += (s2, e2) =>
-                {
-                    int i = list.SelectedIndex;
-                    detail.Text = (i >= 0 && i < tools.Count) ? tools[i][0] + "   -   " + tools[i][3] : "";
-                };
-                if (list.Items.Count > 0) list.SelectedIndex = 0;
-                var saveTools = B("Save the tool list", 18, 264, 160, true, 30);
-                var toolsNote = L("", 190, 270, 410, Sub, Dim);
-                toolsCard.Controls.AddRange(new Control[] { list, detail, saveTools, toolsNote });
-                f.Controls.Add(toolsCard);
-                saveTools.Click += (s, e) =>
-                {
-                    var hide = new List<string>();
-                    for (int i = 0; i < tools.Count && i < list.Items.Count; i++) if (!list.GetItemChecked(i)) hide.Add(tools[i][1]);
-                    var kv = new KvFile(SettingsPath); kv.Set("hiddenTools", string.Join(",", hide.ToArray())); kv.Save();
-                    toolsNote.Text = hide.Count == 0 ? "Everything will show. Takes effect the next time AutoCAD starts." : hide.Count + " tool(s) hidden. Takes effect the next time AutoCAD starts.";
-                };
+                catch (Exception ex) { status.Text = "Could not update: " + ex.Message; }
+                finally { updBtn.Enabled = true; }
+            };
 
-                // ---- about card
-                var about = Pane(20, 562, 620, 150);
-                about.Controls.Add(L("B+ CAD Tools " + Version, 18, 12, 300, Bold));
-                about.Controls.Add(L("Early experimental version for AutoCAD and Civil 3D 2021 to 2026.", 18, 34, 560, Sub, Dim));
-                about.Controls.Add(Link("Updates: github.com/Bplus-Software/Bplus-Cad-Tools", Releases, 18, 58, 560));
-                about.Controls.Add(Link("GitHub page", Org, 18, 84, 110));
-                about.Controls.Add(Link("Facebook page", Facebook, 130, 84, 130));
-                about.Controls.Add(Link("YouTube channel", YouTube, 262, 84, 140));
-                about.Controls.Add(Link("Mail me", Mail, 404, 84, 110));
-                var prayer = L("Please pray for my father (Helmi Saadoun): mercy and forgiveness.", 18, 114, 560, Sub, Dim);
-                about.Controls.Add(prayer);
-                f.Controls.Add(about);
+            setBtn.Click += (s, e) => { ShowSettings(f); };
+            return f;
+        }
 
-                var status = L("", 20, 720, 460, Sub, Dim);
-                var close = B("Close", 560, 716, 80);
-                f.Controls.AddRange(new Control[] { status, close });
-                close.Click += (s, e) => f.Close();
-                f.CancelButton = close;
+        public static void Show()
+        {
+            Application.EnableVisualStyles();
+            var f = Build(InstallLogic.DefaultTarget());
+            Application.Run(f);
+        }
 
-                addBtn.Click += (s, e) =>
-                {
-                    if (CadRunning()) { MessageBox.Show(f, "AutoCAD or Civil 3D is open. Close it completely, then press Add to AutoCAD again.\n\nNothing was changed.", "B+ CAD Tools"); return; }
-                    try
-                    {
-                        using (var bundle = Assembly.GetExecutingAssembly().GetManifestResourceStream("bundle.zip"))
-                        {
-                            if (bundle == null) throw new InvalidOperationException("The program is damaged: its package is missing. Download the setup again from the releases page.");
-                            InstallLogic.Install(bundle, target, null);
-                        }
-                        MessageBox.Show(f, "B+ CAD Tools is added. Start AutoCAD or Civil 3D: the B+ CAD Tools tab appears, and BPCHECK checks the install.", "B+ CAD Tools");
-                    }
-                    catch (Exception ex) { MessageBox.Show(f, "Could not add it:\n" + ex.Message, "B+ CAD Tools"); }
-                    refresh();
-                };
-
-                updBtn.Click += (s, e) =>
-                {
-                    updBtn.Enabled = false; status.Text = "Checking GitHub for a newer version..."; Application.DoEvents();
-                    try
-                    {
-                        using (var http = new HttpClient())
-                        {
-                            http.Timeout = TimeSpan.FromSeconds(25);
-                            http.DefaultRequestHeaders.Add("User-Agent", "BPlusCadTools-Manager");
-                            var newest = Updater.Newest(http.GetStringAsync(Updater.ReleasesUrl).GetAwaiter().GetResult());
-                            if (newest == null) { status.Text = "No release could be read from GitHub."; return; }
-                            if (!Updater.IsNewer(newest, Version)) { status.Text = "You have the newest version (" + Version + ")."; return; }
-                            if (MessageBox.Show(f, "Version " + newest.Version + " is available; you have " + Version + ".\n\nDownload and run its setup now? AutoCAD is asked to close the usual way first, so you can save your drawings there.", "B+ CAD Tools", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1) != DialogResult.Yes) { status.Text = "Update cancelled."; return; }
-                            status.Text = "Downloading " + newest.Version + "..."; Application.DoEvents();
-                            byte[] sums = http.GetByteArrayAsync(newest.SumsUrl).GetAwaiter().GetResult();
-                            byte[] setup = http.GetByteArrayAsync(newest.InstallerUrl).GetAwaiter().GetResult();
-                            string want = Updater.HashFor(System.Text.Encoding.UTF8.GetString(sums), Updater.InstallerAsset), got;
-                            using (var ms = new MemoryStream(setup)) got = Updater.Sha256Hex(ms);
-                            if (!string.Equals(want, got, StringComparison.OrdinalIgnoreCase))
-                            {
-                                status.Text = "The download did not match its checksum, so nothing was run.";
-                                MessageBox.Show(f, "The downloaded setup does not match the checksum published with it, so it was not run. Try again later.", "B+ CAD Tools");
-                                return;
-                            }
-                            string file = Path.Combine(Path.GetTempPath(), "BPlusCadTools-Setup-" + newest.Version + ".exe");
-                            File.WriteAllBytes(file, setup);
-                            status.Text = "Starting the setup for " + newest.Version + "...";
-                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
-                            status.Text = "The setup window is open: finish the update there.";
-                        }
-                    }
-                    catch (Exception ex) { status.Text = "Could not update: " + ex.Message; }
-                    finally { updBtn.Enabled = true; }
-                };
-
-                setBtn.Click += (s, e) => { ShowSettings(f); };
-                Application.Run(f);
+        /// <summary>Multiplies every control's font size by the screen scale, as a scaled screen does.</summary>
+        static void ScaleFonts(Control parent, float k)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                try { if (c.Font != null) c.Font = new Font(c.Font.FontFamily, c.Font.Size * k, c.Font.Style); } catch { }
+                ScaleFonts(c, k);
             }
+        }
+
+        /// <summary>Multiplies every child's position and size by the screen scale once, keeping docks.</summary>
+        static void ScaleAll(Control parent, float k)
+        {
+            if (k <= 1.01f) return;
+            foreach (Control c in parent.Controls)
+            {
+                if (c.Dock == DockStyle.None) c.SetBounds((int)Math.Round(c.Left * k), (int)Math.Round(c.Top * k), (int)Math.Round(c.Width * k), (int)Math.Round(c.Height * k));
+                ScaleAll(c, k);
+            }
+        }
+
+        /// <summary>The tool's own icon: the copy in the installed bundle, or the one inside this program.</summary>
+        static Icon AppIcon(string target)
+        {
+            try
+            {
+                string ico = Path.Combine(target, "Contents", "BPlusCadTools.ico");
+                if (File.Exists(ico)) return new Icon(ico);
+            }
+            catch { }
+            try
+            {
+                using (var s2 = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
+                    if (s2 != null) return new Icon(s2);
+            }
+            catch { }
+            return null;
         }
 
         static string Shorten(string s, int n) { if (string.IsNullOrEmpty(s)) return ""; return s.Length <= n ? s : s.Substring(0, n - 1).TrimEnd() + "…"; }

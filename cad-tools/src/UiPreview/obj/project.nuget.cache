@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "R8/yMCVWHIs=",
+  "success": true,
+  "projectFilePath": "/workspace/cad-ribbon-approved/cad-tools/src/UiPreview/UiPreview.csproj",
+  "expectedPackageFiles": [
+    "/home/sandbox/.nuget/packages/microsoft.netframework.referenceassemblies/1.0.3/microsoft.netframework.referenceassemblies.1.0.3.nupkg.sha512",
+    "/home/sandbox/.nuget/packages/microsoft.netframework.referenceassemblies.net48/1.0.3/microsoft.netframework.referenceassemblies.net48.1.0.3.nupkg.sha512"
+  ],
+  "logs": []
+}

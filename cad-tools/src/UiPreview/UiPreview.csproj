@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Renders the B+ CAD Tools window on a Windows test machine at 100, 125 and 150 per cent text scale and at 1366x768,
+       so the layout can be seen as it really is. It builds no installer and touches no release. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>10</LangVersion>
+    <AssemblyName>UiPreview</AssemblyName>
+    <RootNamespace>BPlus.LiveMap.Setup</RootNamespace>
+    <AssemblyTitle>B+ CAD Tools window preview</AssemblyTitle>
+    <ApplicationIcon>..\Installer\app.ico</ApplicationIcon>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Net.Http" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Installer\Manager.cs" Link="Manager.cs" />
+    <Compile Include="..\Installer\Shortcut.cs" Link="Shortcut.cs" />
+    <Compile Include="..\Installer\InstallLogic.cs" Link="InstallLogic.cs" />
+    <Compile Include="..\Core\Usage.cs" Link="Core\Usage.cs" />
+    <Compile Include="..\Core\Update.cs" Link="Core\Update.cs" />
+    <Compile Include="..\Core\ShortcutChoice.cs" Link="Core\ShortcutChoice.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\Installer\app.ico" LogicalName="app.ico" />
+  </ItemGroup>
+</Project>

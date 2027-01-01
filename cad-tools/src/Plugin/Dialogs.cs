@@ -97,11 +97,31 @@ namespace BPlus.LiveMap
             {
                 if (f == null) return;
                 bool grew = FitIn(f);
-                if (!grew) return;
                 var wa = Screen.FromControl(f).WorkingArea;
                 int maxH = wa.Height - 20, maxW = wa.Width - 20;
-                if (f.Height > maxH || f.Width > maxW)
-                    f.Size = new Size(Math.Min(f.Width, maxW), Math.Min(f.Height, maxH));
+                bool tooBig = f.Height > maxH || f.Width > maxW;
+                if (grew || tooBig)
+                {
+                    if (tooBig)
+                    {
+                        int contentBottom = 0;
+                        bool docked = false;
+                        foreach (Control c in f.Controls)
+                        {
+                            if (c.Dock != DockStyle.None) { docked = true; continue; }
+                            contentBottom = Math.Max(contentBottom, c.Top + c.Height);
+                        }
+                        // A dialog that does not manage its own scrolling (the ones built with Theme.Fit do, and they are docked)
+                        // would lose its bottom rows, and the buttons in them, on a small screen at a large text scale. The form
+                        // scrolls instead: nothing is cut off and nothing has to be dragged off the edge to be reached.
+                        if (!docked)
+                        {
+                            f.AutoScroll = true;
+                            f.AutoScrollMinSize = new Size(0, contentBottom + 12);
+                        }
+                        f.Size = new Size(Math.Min(f.Width, maxW), Math.Min(f.Height, maxH));
+                    }
+                }
             }
             catch (Exception e) { Log.Write("Dialog layout: " + e.Message); }
         }

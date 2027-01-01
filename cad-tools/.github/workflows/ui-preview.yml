@@ -1,0 +1,29 @@
+name: ui-preview
+
+# Renders the B+ CAD Tools window on a real Windows machine at 100, 125 and 150 per cent text scale
+# and at a 1366x768 screen, and uploads the pictures. It builds no installer and creates no release.
+on:
+  workflow_dispatch:
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build the window preview
+        run: dotnet build src/UiPreview/UiPreview.csproj -c Release -v m
+      - name: Render the window
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse -Filter UiPreview.exe src/UiPreview/bin/Release | Select-Object -First 1
+          Write-Host "running $($exe.FullName)"
+          & $exe.FullName "$PWD\preview"
+          Get-ChildItem preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window-preview
+          path: preview/*.png
+          if-no-files-found: error

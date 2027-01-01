@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "restore": {
+    "/workspace/cad-ribbon-approved/cad-tools/src/UiPreview/UiPreview.csproj": {}
+  },
+  "projects": {
+    "/workspace/cad-ribbon-approved/cad-tools/src/UiPreview/UiPreview.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "/workspace/cad-ribbon-approved/cad-tools/src/UiPreview/UiPreview.csproj",
+        "projectName": "UiPreview",
+        "projectPath": "/workspace/cad-ribbon-approved/cad-tools/src/UiPreview/UiPreview.csproj",
+        "packagesPath": "/home/sandbox/.nuget/packages/",
+        "outputPath": "/workspace/cad-ribbon-approved/cad-tools/src/UiPreview/obj/",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "/home/sandbox/.nuget/NuGet/NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net48"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net48": {
+            "targetAlias": "net48",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        }
+      },
+      "frameworks": {
+        "net48": {
+          "targetAlias": "net48",
+          "dependencies": {
+            "Microsoft.NETFramework.ReferenceAssemblies": {
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[1.0.3, )"
+            }
+          },
+          "runtimeIdentifierGraphPath": "/tmp/cad-sdk/sdk/8.0.428/RuntimeIdentifierGraph.json"
+        }
+      }
+    }
+  }
+}
