@@ -29,7 +29,15 @@ namespace BPlus.LiveMap
                     16, 36, 470, true);
                 var rb = new RadioButton[4];
                 string[] names = { "Low", "Normal (the way it worked before)", "High", "Very high" };
-                string[] tips =
+                // The four levels mean the same thing in both cases, but the words have to fit what they act on: the screen's own
+                // resolution when nothing is selected, the selected picture's own zoom when one is.
+                string[] tips = onMap ? new[]
+                {
+                    "Keeps the zoom this map already has. Least map data.",
+                    "Keeps the zoom this map already has.",
+                    "One zoom finer than the map already is, with more tiles allowed. Uses more map data.",
+                    "Two zooms finer, with the most tiles allowed. Uses the most map data; the screen says when Esri has nothing finer."
+                } : new[]
                 {
                     "One level coarser than the screen. Least map data.",
                     "Matched to the screen, as the map always was.",
