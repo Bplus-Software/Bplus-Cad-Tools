@@ -39,11 +39,16 @@ namespace BPlus.LiveMap.Core
         public static bool IsImagery(MapKind kind) { return kind != MapKind.Roadmap; }
         public static string OverlayStyle(MapKind kind) { return kind == MapKind.Hybrid ? "arcgis/imagery/labels" : null; }
 
+        /// <summary>The static basemap tiles service uses 512-pixel tiles, so its levels are one less than the 256-pixel
+        /// scheme the imagery and this add-in's tile grid use: level 12 there covers what level 13 covers elsewhere.
+        /// The level is therefore reduced by one and the 512-pixel tile is scaled down to 256 when it is decoded.</summary>
+        public static int StaticLevel(int z) { return z <= 0 ? 0 : z - 1; }
+
         public static string TileUrl(MapKind kind, int z, int x, int y, string key)
         {
             string token = "?token=" + Uri.EscapeDataString(key ?? "");
             if (kind == MapKind.Roadmap)
-                return TilesService + "/arcgis/streets/static/tile/" + z.ToString(CultureInfo.InvariantCulture) + "/" + y.ToString(CultureInfo.InvariantCulture)
+                return TilesService + "/arcgis/streets/static/tile/" + StaticLevel(z).ToString(CultureInfo.InvariantCulture) + "/" + y.ToString(CultureInfo.InvariantCulture)
                     + "/" + x.ToString(CultureInfo.InvariantCulture) + token;
             return ImageryService + "/World_Imagery/MapServer/tile/" + z.ToString(CultureInfo.InvariantCulture) + "/" + y.ToString(CultureInfo.InvariantCulture)
                 + "/" + x.ToString(CultureInfo.InvariantCulture) + token;
@@ -51,7 +56,7 @@ namespace BPlus.LiveMap.Core
 
         public static string OverlayUrl(int z, int x, int y, string key)
         {
-            return TilesService + "/arcgis/imagery/labels/static/tile/" + z.ToString(CultureInfo.InvariantCulture) + "/" + y.ToString(CultureInfo.InvariantCulture)
+            return TilesService + "/arcgis/imagery/labels/static/tile/" + StaticLevel(z).ToString(CultureInfo.InvariantCulture) + "/" + y.ToString(CultureInfo.InvariantCulture)
                 + "/" + x.ToString(CultureInfo.InvariantCulture) + "?token=" + Uri.EscapeDataString(key ?? "");
         }
 
@@ -64,7 +69,7 @@ namespace BPlus.LiveMap.Core
             if (status == 401 || status == 403 || code == "498" || code == "499")
                 return "Esri refused the key (" + (code.Length > 0 ? code : status.ToString(CultureInfo.InvariantCulture)) + "). " + (msg.Length > 0 ? msg + ". " : "")
                     + "Check the key in Settings > Live map source and key, and that it has the Basemaps > Static basemap tiles privilege.";
-            if (status == 404) return "Esri has no tile at that address (404): either the zoom level is past the imagery here, or the key is not enabled for basemap tiles.";
+            if (status == 404) return "Esri has no picture at this zoom for this area (404). The map is drawn at a lower zoom instead.";
             if (status == 429) return "Esri says too many tile requests (429). Wait a minute and refresh.";
             return "Esri returned HTTP " + status + (msg.Length > 0 ? ": " + msg : "") + ".";
         }
@@ -109,10 +114,18 @@ namespace BPlus.LiveMap.Core
                 if (!resp.IsSuccessStatusCode)
                 {
                     string b = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    return new TileResult { StatusCode = (int)resp.StatusCode, Error = Explain((int)resp.StatusCode, b) };
+                    return new TileResult { StatusCode = (int)resp.StatusCode, Missing = (int)resp.StatusCode == 404, Error = Explain((int)resp.StatusCode, b) };
                 }
                 byte[] data = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
                 if (data != null) _usage.AddBytes(data.Length);
+                // The imagery host answers a missing or invalid token with HTTP 200 and a JSON error body, not with 401, so a
+                // successful status alone proves nothing: only an image is a tile.
+                string media = resp.Content.Headers.ContentType == null ? "" : (resp.Content.Headers.ContentType.MediaType ?? "");
+                if (data == null || !media.StartsWith("image", StringComparison.OrdinalIgnoreCase))
+                {
+                    string body = data == null ? "" : System.Text.Encoding.UTF8.GetString(data, 0, Math.Min(data.Length, 2048));
+                    return new TileResult { StatusCode = (int)resp.StatusCode, Error = Explain((int)resp.StatusCode, body) };
+                }
                 string cc = resp.Headers.CacheControl != null ? resp.Headers.CacheControl.ToString() : null;
                 if (data != null && data.Length > 0) _cache.Put(cacheKey, data, cc);
                 return new TileResult { Data = data, CacheControl = cc, StatusCode = 200 };

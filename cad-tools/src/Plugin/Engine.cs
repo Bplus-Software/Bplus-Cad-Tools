@@ -331,10 +331,10 @@ namespace BPlus.LiveMap
                 Task.Run(async () =>
                 {
                     Fetched f;
-                    try { f = await BuildImageAsync(plan, CancellationToken.None).ConfigureAwait(false); }
+                    try { f = await BuildImageAsync(plan, CancellationToken.None, z => MakePlan(prov, vi, 0, z)).ConfigureAwait(false); }
                     catch (Exception e) { f = new Fetched { Error = e.Message }; }
-                    var got = f;
-                    _ui.Post(_ => FinishRaise(doc, plan, got, id), null);
+                    var got = f; var used = f.Plan ?? plan;
+                    _ui.Post(_ => FinishRaise(doc, used, got, id), null);
                 });
             }
             catch (Exception e) { Say("Could not redraw that map: " + e.Message, true); }
@@ -415,9 +415,13 @@ namespace BPlus.LiveMap
 
         // ---------- plan (UI thread) ----------
         static Plan MakePlan(CsProvider prov, ViewInfo vi) { return MakePlan(prov, vi, 0); }
+        static Plan MakePlan(CsProvider prov, ViewInfo vi, int zoomBoost) { return MakePlan(prov, vi, zoomBoost, 0); }
 
-        static Plan MakePlan(CsProvider prov, ViewInfo vi, int zoomBoost)
+        /// <summary>maxZoom above zero caps the zoom below the source's own top zoom: used when the source has no pictures
+        /// at the top zoom over this area, so the same view is drawn one level lower instead of coming back empty.</summary>
+        static Plan MakePlan(CsProvider prov, ViewInfo vi, int zoomBoost, int maxZoom)
         {
+            int top = maxZoom > 0 ? Math.Min(maxZoom, Client.MaxZoom) : Client.MaxZoom;
             var p = new Plan { Kind = Config.Kind, Opacity = Config.OpacityPercent, Flip = Config.FlipRows, View = vi };
             double minLon = 999, maxLon = -999, minLat = 999, maxLat = -999;
             var pts = new List<Point3d>(vi.Corners);
@@ -432,16 +436,17 @@ namespace BPlus.LiveMap
             double cLat = (minLat + maxLat) / 2;
             double groundH = Haversine(Mid2(vi.Corners[0], vi.Corners[1]), Mid2(vi.Corners[3], vi.Corners[2]), prov);
             double mpp = groundH / vi.ScreenH;
-            int zoom = Mercator.ZoomFor(mpp, cLat, Client.MaxZoom);
+            int zoom = Mercator.ZoomFor(mpp, cLat, top);
             int budget = zoomBoost >= 3 ? 150 : 96;
             // As sharp as the data budget allows, up to the finest picture the source has: a small working view reaches the
             // source's top zoom instead of stopping at the screen's resolution.
             for (; ; )
             {
-                if (zoom >= Client.MaxZoom) break;
+                if (zoom >= top) break;
                 if (TileCount(p.West, p.South, p.East, p.North, zoom + 1) > budget) break;
                 zoom++;
             }
+            if (zoom > top) zoom = top;
             p.Tiles = Mercator.Cover(p.West, p.South, p.East, p.North, ref zoom, budget);
             p.Zoom = zoom;
             int gx0 = int.MaxValue, gy0 = int.MaxValue, gx1 = int.MinValue, gy1 = int.MinValue;
@@ -530,19 +535,44 @@ namespace BPlus.LiveMap
             Task.Run(async () =>
             {
                 Fetched f;
-                try { f = await BuildImageAsync(plan, ct).ConfigureAwait(false); }
+                try { f = await BuildImageAsync(plan, ct, z => MakePlan(prov, vi, zoomBoost, z)).ConfigureAwait(false); }
                 catch (OperationCanceledException) { _ui.Post(_ => { _busy = false; }, null); return; }
                 catch (Exception e) { f = new Fetched { Error = e.Message }; }
-                var got = f;
-                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(plan, got.Image, got.Error); }, null);
+                var got = f; var used = f.Plan ?? plan;
+                _ui.Post(_ => { _busy = false; if (!ct.IsCancellationRequested) Apply(used, got.Image, got.Error, got.OriginalZoom); }, null);
             });
         }
 
         /// <summary>One view fetched, decoded and joined into a single picture. Runs on a background thread; the drawing thread
         /// only hands the finished picture to AutoCAD.</summary>
-        sealed class Fetched { public byte[] Image; public string Error; public int Tiles, Downloaded, FromCache, FromCoarser; }
+        sealed class Fetched { public byte[] Image; public string Error; public int Tiles, Downloaded, FromCache, FromCoarser, Missing; public Plan Plan; public int OriginalZoom; }
 
         static async Task<Fetched> BuildImageAsync(Plan plan, CancellationToken ct)
+        {
+            return await BuildImageAsync(plan, ct, null).ConfigureAwait(false);
+        }
+
+        /// <summary>Builds the picture. When every tile at the chosen zoom comes back as "no picture here" (404), the same view
+        /// is planned one zoom lower and tried again, so a place the imagery does not cover at the top zoom still gets a map
+        /// instead of an error.</summary>
+        static async Task<Fetched> BuildImageAsync(Plan plan, CancellationToken ct, Func<int, Plan> replan)
+        {
+            int orig = plan.Zoom;
+            for (int attempt = 0; ; attempt++)
+            {
+                var f = await BuildOnceAsync(plan, ct).ConfigureAwait(false);
+                f.Plan = plan; f.OriginalZoom = orig;
+                if (f.Image != null) return f;
+                if (replan == null || attempt >= 3 || plan.Zoom <= 14 || f.Missing == 0) return f;
+                Plan lower;
+                try { lower = replan(plan.Zoom - 1); } catch { return f; }
+                if (lower == null || lower.Tiles.Count == 0 || lower.Zoom >= plan.Zoom) return f;
+                Log.Write("No pictures at zoom " + plan.Zoom + " here (404); trying zoom " + lower.Zoom + ".");
+                plan = lower;
+            }
+        }
+
+        static async Task<Fetched> BuildOnceAsync(Plan plan, CancellationToken ct)
         {
             var f = new Fetched();
             var prepared = new Dictionary<TileId, PreparedTile>();
@@ -591,7 +621,12 @@ namespace BPlus.LiveMap
                         try
                         {
                             var r = await Client.GetTileAsync(plan.Kind, t, ct).ConfigureAwait(false);
-                            if (r.Data != null) lock (got) got[t] = r.Data; else if (f.Error == null) f.Error = r.Error;
+                            if (r.Data != null) lock (got) got[t] = r.Data;
+                            else
+                            {
+                                lock (got) { if (r.Missing) f.Missing++; }
+                                if (f.Error == null) f.Error = r.Error;
+                            }
                             if (r.Overlay != null) lock (overlays) overlays[t] = r.Overlay;
                         }
                         finally { sem.Release(); }
@@ -601,6 +636,31 @@ namespace BPlus.LiveMap
                 catch (OperationCanceledException) { throw; }
                 catch (Exception e) { f.Error = e.Message; }
 
+                // A tile the source does not have at this zoom is filled from the quarter of the coarser tile that covers it.
+                if (f.Missing > 0)
+                {
+                    var parents = new Dictionary<TileId, TileId>();
+                    foreach (var t in toFetch)
+                    {
+                        if (got.ContainsKey(t)) continue;
+                        var parent = TileKeys.Parent(t);
+                        if (parent.Z >= 1) parents[t] = parent;
+                    }
+                    foreach (var pair in parents)
+                    {
+                        try
+                        {
+                            if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+                            var pr = await Client.GetTileAsync(plan.Kind, pair.Value, ct).ConfigureAwait(false);
+                            if (pr.Data == null) continue;
+                            var pp = PlacedTile.Prepare(pr.Data, null, plan.Opacity, false);
+                            byte[] q = TileResample.Quadrant(pp.Pixels, pp.Width, pp.Height, TileKeys.Quadrant(pair.Key), pp.Width, pp.Height);
+                            if (q != null) { prepared[pair.Key] = new PreparedTile { Pixels = q, Width = pp.Width, Height = pp.Height }; f.FromCoarser++; }
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception e) { Log.Write("Coarser stand-in for " + pair.Key + ": " + e.Message); }
+                    }
+                }
                 foreach (var pair in got)
                 {
                     if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
@@ -656,10 +716,10 @@ namespace BPlus.LiveMap
                 Task.Run(async () =>
                 {
                     Fetched f;
-                    try { f = await BuildImageAsync(plan, CancellationToken.None).ConfigureAwait(false); }
+                    try { f = await BuildImageAsync(plan, CancellationToken.None, z => MakePlan(prov, vi, 0, z)).ConfigureAwait(false); }
                     catch (Exception e) { f = new Fetched { Error = e.Message }; }
-                    var got = f;
-                    _ui.Post(_ => PlaceCapture(doc, plan, got), null);
+                    var got = f; var used = f.Plan ?? plan;
+                    _ui.Post(_ => PlaceCapture(doc, used, got), null);
                 });
             }
             catch (Exception e) { Say("Could not capture the map: " + e.Message, true); }
@@ -692,10 +752,19 @@ namespace BPlus.LiveMap
             catch (Exception e) { Say("Could not capture the map: " + e.Message, true); }
         }
 
-        static void Apply(Plan plan, byte[] image, string err)
+        static void Apply(Plan plan, byte[] image, string err, int droppedFrom = 0)
         {
             if (!On) return;
-            if (image == null) { if (err != null) { LastError = err; Say(err, true); ShowErrorOnce(err); } return; }
+            if (image == null)
+            {
+                if (err != null)
+                {
+                    LastError = err; Say(err, true);
+                    // "No picture at this zoom here" is answered by drawing lower, not by a warning box over his work.
+                    if (err.IndexOf("404", StringComparison.Ordinal) < 0) ShowErrorOnce(err);
+                }
+                return;
+            }
             try
             {
                 var vi = plan.View;
@@ -719,6 +788,7 @@ namespace BPlus.LiveMap
                     if (MapImages.DrawOrderFailed) { MapImages.DrawOrderFailed = false; Say(Ar.T("The map picture is in the drawing but it could not be put behind your drawing: run BPMAPINFO and send me the line. Turning the live map off still removes it."), true); }
                     if (MapImages.OrderWasRepaired) { MapImages.OrderWasRepaired = false; Say(Ar.T("AutoCAD's draw order sorting was off in this drawing, which is why the map covered your work. It is on now, so the picture stays behind everything you draw."), true); }
                     Ribbon.SyncUsage();
+                    if (droppedFrom > plan.Zoom) Say(Ar.T("Esri has no pictures at zoom ") + droppedFrom + Ar.T(" here, so the map is drawn at zoom ") + plan.Zoom + Ar.T("."), true);
                     if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as an image on layer BPLUS_LIVEMAP and saved with the drawing, in a folder called BPLUS_MAP next to it: it does not plot, and it is removed when the map is turned off."), true); }
                     if (idoc != null) { try { idoc.Editor.Regen(); } catch { } idoc.Editor.UpdateScreen(); }
                     return;

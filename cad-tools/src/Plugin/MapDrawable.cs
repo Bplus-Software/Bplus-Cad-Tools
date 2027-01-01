@@ -35,6 +35,19 @@ namespace BPlus.LiveMap
                     using (var g = Graphics.FromImage(composed)) { g.DrawImage(src, 0, 0, src.Width, src.Height); using (var oms = new MemoryStream(overlay)) using (var ov = new Bitmap(oms)) g.DrawImage(ov, 0, 0, src.Width, src.Height); }
                 }
                 var bmp = overlay == null ? src : composed;
+                // The static basemap tiles service answers with 512-pixel tiles; the picture is composed on a 256-pixel grid,
+                // so anything that is not 256 is scaled to it instead of spilling over the neighbouring tiles.
+                if (bmp.Width != Core.TileComposite.TilePixels || bmp.Height != Core.TileComposite.TilePixels)
+                {
+                    var scaled = new Bitmap(Core.TileComposite.TilePixels, Core.TileComposite.TilePixels, PixelFormat.Format32bppArgb);
+                    using (var g = Graphics.FromImage(scaled))
+                    {
+                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(bmp, 0, 0, scaled.Width, scaled.Height);
+                    }
+                    if (overlay != null) composed.Dispose(); else src.Dispose();
+                    bmp = scaled;
+                }
                 int w = bmp.Width, h = bmp.Height;
                 var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
                 byte[] pixels = new byte[w * h * 4];

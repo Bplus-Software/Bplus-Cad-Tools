@@ -14,6 +14,8 @@ namespace BPlus.LiveMap.Core
     public sealed class TileResult
     {
         public byte[] Data; public byte[] Overlay; public string CacheControl; public bool FromCache; public int StatusCode; public string Error;
+        /// <summary>The source has no picture at this tile address (404): a coarser zoom is used instead. Not a failure.</summary>
+        public bool Missing;
     }
 
     /// <summary>Client for Google's Map Tiles API (2D tiles). Needs the user's own API key.</summary>

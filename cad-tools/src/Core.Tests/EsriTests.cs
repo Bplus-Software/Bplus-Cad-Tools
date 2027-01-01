@@ -55,15 +55,50 @@ namespace Core.Tests
         }
 
         [Fact]
+        public async Task AJsonErrorWithStatus200IsAKeyProblem_NotATile()
+        {
+            // Measured against the live host: no token answers 200 with {"error":{"code":499,"message":"Token Required."}}.
+            var fake = new Fake { Respond = r => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"error\":{\"code\":499,\"message\":\"Token Required.\"}}", System.Text.Encoding.UTF8, "text/plain") } };
+            var t = Make(fake);
+            var r = await t.GetTileAsync(MapKind.Satellite, new TileId(19, 400000, 300000), CancellationToken.None);
+            Assert.Null(r.Data);
+            Assert.False(r.Missing);
+            Assert.Contains("refused the key", r.Error);
+        }
+
+        [Fact]
+        public void TheStaticServiceLevelIsOneLessThanTheImageryLevel()
+        {
+            // 512-pixel tiles: level 11 there covers what level 12 covers on the 256-pixel imagery grid.
+            Assert.Equal(11, EsriTiles.StaticLevel(12));
+            Assert.Equal(0, EsriTiles.StaticLevel(0));
+            Assert.Equal(18, EsriTiles.StaticLevel(19));
+        }
+
+        [Fact]
+        public async Task A404MeansNoPictureHere_NotAKeyProblem()
+        {
+            var fake = new Fake { Respond = r => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{\"error\":{\"code\":404,\"message\":\"Not Found\"}}") } };
+            var t = Make(fake);
+            var r = await t.GetTileAsync(MapKind.Satellite, new TileId(19, 400000, 300000), CancellationToken.None);
+            Assert.Null(r.Data);
+            Assert.True(r.Missing);
+            Assert.Contains("404", r.Error);
+            Assert.Contains("lower zoom", r.Error);
+        }
+
+        [Fact]
         public void TileUrls_CarryTheKeyAndTheRightHost()
         {
             Assert.Equal("https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/12/1757/2579?token=abc",
                 EsriTiles.TileUrl(MapKind.Satellite, 12, 2579, 1757, "abc"));
             Assert.Equal("https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/12/1757/2579?token=abc",
                 EsriTiles.TileUrl(MapKind.Hybrid, 12, 2579, 1757, "abc"));
-            Assert.Equal("https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/streets/static/tile/12/1757/2579?token=abc",
+            // The static basemap tiles service uses 512-pixel tiles, so its level is one less than the 256-pixel scheme the
+            // imagery uses for the same ground: level 11 there covers what level 12 covers on World Imagery.
+            Assert.Equal("https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/streets/static/tile/11/1757/2579?token=abc",
                 EsriTiles.TileUrl(MapKind.Roadmap, 12, 2579, 1757, "abc"));
-            Assert.Equal("https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/labels/static/tile/12/1757/2579?token=abc",
+            Assert.Equal("https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/labels/static/tile/11/1757/2579?token=abc",
                 EsriTiles.OverlayUrl(12, 2579, 1757, "abc"));
         }
 
@@ -113,7 +148,7 @@ namespace Core.Tests
             var fake = new Fake { Respond = r => Image() };
             var t = Make(fake);
             await t.GetTileAsync(MapKind.Roadmap, new TileId(12, 2579, 1757), CancellationToken.None);
-            Assert.Contains("/arcgis/streets/static/tile/12/1757/2579?token=key1", fake.Urls[0]);
+            Assert.Contains("/arcgis/streets/static/tile/11/1757/2579?token=key1", fake.Urls[0]);
         }
 
         [Fact]
@@ -126,7 +161,7 @@ namespace Core.Tests
             Assert.NotNull(r.Overlay);
             Assert.Equal(2, fake.Urls.Count);
             Assert.Contains("/World_Imagery/", fake.Urls[0]);
-            Assert.Contains("/arcgis/imagery/labels/static/tile/12/1757/2579", fake.Urls[1]);
+            Assert.Contains("/arcgis/imagery/labels/static/tile/11/1757/2579", fake.Urls[1]);
         }
 
         [Fact]
