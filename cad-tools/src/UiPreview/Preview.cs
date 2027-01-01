@@ -156,7 +156,13 @@ namespace BPlus.LiveMap.Setup
                         if (c.Open > 0)
                         {
                             // The whole test screen, so the picture shows the window exactly where it really is and the dropdown with it.
-                            try { f.Activate(); Application.DoEvents(); System.Threading.Thread.Sleep(200); using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(0, 0, 0, 0, new Size(f.Width, f.Height)); }
+                            try
+                            {
+                                // The window is put at the top-left corner and the picture is taken from there, so the whole window and
+                                // the open dropdown are inside the frame at any scale.
+                                f.Location = new Point(0, 0); f.Activate(); Application.DoEvents(); System.Threading.Thread.Sleep(250);
+                                using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(f.Left, f.Top, 0, 0, new Size(f.Width, f.Height));
+                            }
                             catch (Exception ex) { Console.WriteLine("screen capture failed for " + c.Name + ": " + ex.Message); f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height)); }
                         }
                         else f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
