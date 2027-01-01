@@ -434,6 +434,24 @@ namespace BPlus.LiveMap.Setup
 
         /// <summary>A dropdown drawn in the window's own colours: the closed box, its arrow and its list are all ours, because
         /// Windows paints a themed combo box white whatever colour it is given.</summary>
+        /// <summary>Every colour the menu renderer would otherwise take from the light Windows theme.</summary>
+        sealed class DarkMenuColors : ProfessionalColorTable
+        {
+            public override Color ToolStripDropDownBackground { get { return Field; } }
+            public override Color ImageMarginGradientBegin { get { return Field; } }
+            public override Color ImageMarginGradientMiddle { get { return Field; } }
+            public override Color ImageMarginGradientEnd { get { return Field; } }
+            public override Color MenuBorder { get { return Color.FromArgb(74, 88, 104); } }
+            public override Color MenuItemBorder { get { return Accent; } }
+            public override Color MenuItemSelected { get { return Color.FromArgb(40, 48, 58); } }
+            public override Color MenuItemSelectedGradientBegin { get { return Color.FromArgb(40, 48, 58); } }
+            public override Color MenuItemSelectedGradientEnd { get { return Color.FromArgb(40, 48, 58); } }
+            public override Color MenuItemPressedGradientBegin { get { return Color.FromArgb(40, 48, 58); } }
+            public override Color MenuItemPressedGradientEnd { get { return Color.FromArgb(40, 48, 58); } }
+            public override Color SeparatorDark { get { return Color.FromArgb(74, 88, 104); } }
+            public override Color SeparatorLight { get { return Color.FromArgb(74, 88, 104); } }
+        }
+
         sealed class Picker : Panel
         {
             public string Value;
@@ -454,7 +472,9 @@ namespace BPlus.LiveMap.Setup
                 };
                 Click += (s, e) =>
                 {
-                    var m = new ContextMenuStrip { BackColor = Manager.Field, ForeColor = Manager.Text, Renderer = new ToolStripProfessionalRenderer() };
+                    // The menu is given every colour Windows paints by itself: its left margin and its selected row come out
+                    // white in a dark window otherwise, which is a white stripe inside the dropdown.
+                    var m = new ContextMenuStrip { BackColor = Manager.Field, ForeColor = Manager.Text, ShowImageMargin = false, Renderer = new ToolStripProfessionalRenderer(new DarkMenuColors()) };
                     foreach (var it in _items)
                     {
                         var mi = new ToolStripMenuItem(it) { BackColor = Manager.Field, ForeColor = Manager.Text };

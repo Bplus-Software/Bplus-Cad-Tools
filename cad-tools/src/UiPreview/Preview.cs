@@ -155,7 +155,8 @@ namespace BPlus.LiveMap.Setup
                         var bmp = new Bitmap(f.Width, f.Height);
                         if (c.Open > 0)
                         {
-                            try { using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(f.Left, f.Top, 0, 0, new Size(f.Width, f.Height)); }
+                            // The whole test screen, so the picture shows the window exactly where it really is and the dropdown with it.
+                            try { f.Activate(); Application.DoEvents(); System.Threading.Thread.Sleep(200); using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(0, 0, 0, 0, new Size(f.Width, f.Height)); }
                             catch (Exception ex) { Console.WriteLine("screen capture failed for " + c.Name + ": " + ex.Message); f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height)); }
                         }
                         else f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
