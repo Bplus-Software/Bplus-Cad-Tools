@@ -38,14 +38,17 @@ namespace BPlus.LiveMap.Setup
             // rather than one Windows has shrunk to fit the test screen.
             var cases = new[]
             {
-                new { Name = "100pct", Scale = 1.00f, Screen = new Size(1024, 728), Settings = false, Scroll = false },
-                new { Name = "125pct", Scale = 1.25f, Screen = new Size(1024, 728), Settings = false, Scroll = false },
-                new { Name = "150pct", Scale = 1.50f, Screen = new Size(1024, 728), Settings = false, Scroll = false },
-                new { Name = "175pct", Scale = 1.75f, Screen = new Size(1024, 728), Settings = false, Scroll = false },
-                new { Name = "150pct-1366x768", Scale = 1.50f, Screen = new Size(1366, 728), Settings = false, Scroll = false },
-                new { Name = "settings-100pct", Scale = 1.00f, Screen = new Size(1024, 728), Settings = true, Scroll = false },
-                new { Name = "settings-150pct", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = false },
-                new { Name = "settings-150pct-keys", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = true },
+                new { Name = "100pct", Scale = 1.00f, Screen = new Size(1024, 728), Settings = false, Scroll = false, Open = false },
+                new { Name = "125pct", Scale = 1.25f, Screen = new Size(1024, 728), Settings = false, Scroll = false, Open = false },
+                new { Name = "150pct", Scale = 1.50f, Screen = new Size(1024, 728), Settings = false, Scroll = false, Open = false },
+                new { Name = "175pct", Scale = 1.75f, Screen = new Size(1024, 728), Settings = false, Scroll = false, Open = false },
+                new { Name = "150pct-1366x768", Scale = 1.50f, Screen = new Size(1366, 728), Settings = false, Scroll = false, Open = false },
+                new { Name = "settings-100pct", Scale = 1.00f, Screen = new Size(1024, 728), Settings = true, Scroll = false, Open = false },
+                new { Name = "settings-150pct", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = false, Open = false },
+                new { Name = "settings-150pct-keys", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = true, Open = false },
+                new { Name = "150pct-scrolled", Scale = 1.50f, Screen = new Size(1024, 728), Settings = false, Scroll = true, Open = false },
+                new { Name = "settings-150pct-scrolled", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = true, Open = false },
+                new { Name = "settings-150pct-open", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = false, Open = true },
             };
             foreach (var c in cases)
             {
@@ -62,9 +65,39 @@ namespace BPlus.LiveMap.Setup
                         Application.DoEvents();
                         System.Threading.Thread.Sleep(250);
                         Application.DoEvents();
-                        if (c.Scroll) { f.AutoScrollPosition = new Point(0, 4000); Application.DoEvents(); System.Threading.Thread.Sleep(150); }
+                        // The body panel is what scrolls, not the form: scrolling the form did nothing and the picture looked unscrolled.
+                        if (c.Scroll)
+                        {
+                            Control sc2 = null;
+                            Action<Control> findScroll = null;
+                            findScroll = cc => { foreach (Control k in cc.Controls) { if (sc2 == null && k is Panel && k.AutoScroll) sc2 = k; findScroll(k); } };
+                            findScroll(f);
+                            if (sc2 != null) { sc2.AutoScrollPosition = new Point(0, 4000); }
+                            else Console.WriteLine("no scrolling body found for " + c.Name);
+                            Application.DoEvents(); System.Threading.Thread.Sleep(200); Application.DoEvents();
+                        }
+                        // A dropdown is a window of its own, so it only shows in real screen pixels, not in DrawToBitmap.
+                        if (c.Open)
+                        {
+                            Control pick = null;
+                            Action<Control> findPick = null;
+                            findPick = cc => { foreach (Control k in cc.Controls) { if (pick == null && k.GetType().Name == "Picker") pick = k; findPick(k); } };
+                            findPick(f);
+                            if (pick != null)
+                            {
+                                var onClick = pick.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                                if (onClick != null) onClick.Invoke(pick, new object[] { EventArgs.Empty });
+                                Application.DoEvents(); System.Threading.Thread.Sleep(400); Application.DoEvents();
+                            }
+                            else Console.WriteLine("no dropdown found for " + c.Name);
+                        }
                         var bmp = new Bitmap(f.Width, f.Height);
-                        f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                        if (c.Open)
+                        {
+                            try { using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(f.Left, f.Top, 0, 0, new Size(f.Width, f.Height)); }
+                            catch (Exception ex) { Console.WriteLine("screen capture failed for " + c.Name + ": " + ex.Message); f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height)); }
+                        }
+                        else f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                         string name = (c.Settings ? "settings-" : "window-") + c.Name.Replace("settings-", "") + ".png";
                         bmp.Save(Path.Combine(outDir, name), ImageFormat.Png);
                         if (c.Settings && Math.Abs(c.Scale - 1.0f) < 0.01f)
