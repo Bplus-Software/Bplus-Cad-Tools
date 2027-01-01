@@ -488,6 +488,7 @@ namespace BPlus.LiveMap.Setup
                     m.Width = Width;
                     m.Height = Math.Max(Height, m.GetPreferredSize(Size.Empty).Height);
                     m.Show(PointToScreen(new Point(0, Height)));
+                    m.Width = Width;   // set again once it is shown: the drop-down measures itself on show and takes its own width
                 };
             }
         }
