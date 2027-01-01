@@ -22,22 +22,14 @@ namespace BPlus.LiveMap.Setup
             // the list and the installed bundle are made here, so the picture shows the real window with a full list.
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BPlus", "LiveMap");
             Directory.CreateDirectory(dir);
-            File.WriteAllLines(Path.Combine(dir, "tools.txt"), new[]
-            {
-                "Points|BPIMPORT|Import points|Import a points file as points with codes and layers",
-                "Quick design|BPPROFILE|Quick profile|Quick longitudinal profile along a line",
-                "Quick design|BPSECTION|Quick section|Cross-sections along a line",
-                "Quick design|BPCONTOUR|Quick contour|Contour lines from points",
-                "Quick design|BPGRID|Grid|Fill a closed polyline with a grid of rectangles",
-                "Quick design|BPAXIS|Grid axes|Grid axes with bubbles",
-                "Coordinates|BPGMAPCS|Coord system|Choose the coordinate system of the drawing",
-                "Maps|BPMAPQUALITY|Map quality|Low, Normal, High or Very high",
-                "Maps|BPGMAP|Live map|Turn the live map on or off",
-                "Quantities|BPSINKS|Sinks|Find where water collects on a surface",
-                "Settings|BPSETTINGS|Settings|Options, point defaults, updates",
-                "Settings|BPUPDATE|Check updates|Check GitHub for a newer version",
-                "Settings|BPABOUT|About|Version and where settings are kept",
-            });
+            var rows = new System.Collections.Generic.List<string>();
+            string[] panels = { "Points", "Quick design", "Coordinates", "Maps", "Edit", "Measure", "Quantities", "Output", "Settings" };
+            for (int i = 0; i < 57; i++)
+                rows.Add(panels[i % panels.Length] + "|BPTOOL" + i.ToString("00") + "|Tool " + (i + 1) + "|What tool " + (i + 1) + " does in AutoCAD");
+            rows.Add("Settings|BPSETTINGS|Settings|Options, point defaults, updates");
+            rows.Add("Settings|BPUPDATE|Check updates|Check GitHub for a newer version");
+            rows.Add("Settings|BPABOUT|About|Version and where settings are kept");
+            File.WriteAllLines(Path.Combine(dir, "tools.txt"), rows.ToArray());
             string dll = Path.Combine(target, "Contents", "net48", "BPlus.CadTools.dll");
             Directory.CreateDirectory(Path.GetDirectoryName(dll));
             if (!File.Exists(dll)) File.WriteAllText(dll, "");
@@ -95,6 +87,8 @@ namespace BPlus.LiveMap.Setup
                 catch (Exception e) { Console.WriteLine("case " + c.Name + " failed: " + e); }
                 finally { Manager.PreviewScale = 0f; Manager.PreviewWorkArea = Size.Empty; Manager.SimulateText = false; }
             }
+            Measure.Run(target);
+
             // Last: build the window as his machine has it and press every button, to see what each one answers.
             try
             {
