@@ -182,52 +182,18 @@ namespace BPlus.LiveMap.Setup
             Action place = () => { close.Left = bar.ClientSize.Width - close.Width - 18; };
             bar.Resize += (s, e) => place();
 
-            // Every child is placed from its design position times one factor, so Load, Shown and a screen change can all run
-            // without the layout ever compounding. Fonts are not touched: a point size is physical and Windows already renders
-            // it bigger on a scaled screen.
-            var baseBounds = new Dictionary<Control, Rectangle>();
-            Action<Control> capture = null;
-            capture = root => { foreach (Control c in root.Controls) { baseBounds[c] = c.Bounds; capture(c); } };
-            capture(f);
-
-            Action<Control, float> place1 = null;
-            place1 = (root, k) =>
-            {
-                foreach (Control c in root.Controls)
-                {
-                    Rectangle b;
-                    if (baseBounds.TryGetValue(c, out b))
-                    {
-                        switch (c.Dock)
-                        {
-                            case DockStyle.None:
-                                c.SetBounds((int)Math.Round(b.X * k), (int)Math.Round(b.Y * k), (int)Math.Round(b.Width * k), (int)Math.Round(b.Height * k));
-                                break;
-                            case DockStyle.Bottom:
-                            case DockStyle.Top:
-                                c.Height = (int)Math.Round(b.Height * k);
-                                break;
-                            case DockStyle.Left:
-                            case DockStyle.Right:
-                                c.Width = (int)Math.Round(b.Width * k);
-                                break;
-                        }
-                    }
-                    place1(c, k);
-                }
-            };
+            var design = DesignOf(f);
 
             // The window's own size follows the real DPI, then is capped to the work area; the body scrolls if the rows are taller.
             Action sizeUp = () =>
             {
-                float sc = scale > 0 ? scale : 1f;
-                if (scale <= 0) { try { using (var g = f.CreateGraphics()) sc = Math.Max(1f, g.DpiY / 96f); } catch { } }
-                place1(f, sc);
+                float sc = DpiScale(f, scale);
+                PlaceFromDesign(f, design, sc);
                 // The buttons are as wide as their own text, measured after the scale, so no label can be cut off.
                 fit(addBtn); fit(updBtn); fit(setBtn); fit(saveTools); fit(close);
                 updBtn.Left = addBtn.Right + (int)Math.Round(12 * sc); setBtn.Left = updBtn.Right + (int)Math.Round(12 * sc);
                 toolsNote.Left = saveTools.Right + (int)Math.Round(12 * sc);
-                var wa = PreviewWorkArea.IsEmpty ? Screen.FromControl(f).WorkingArea : new Rectangle(0, 0, PreviewWorkArea.Width, PreviewWorkArea.Height);
+                var wa = WorkArea(f);
                 int w = Math.Min((int)Math.Ceiling(660 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(786 * sc), wa.Height - 40);
                 f.Size = new Size(w + (f.Width - f.ClientSize.Width), h + (f.Height - f.ClientSize.Height));
                 f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
@@ -301,6 +267,57 @@ namespace BPlus.LiveMap.Setup
             Application.Run(f);
         }
 
+        /// <summary>The position and size every control had when it was built, so one factor can be applied to them as often
+        /// as the window is laid out without the layout ever compounding.</summary>
+        static Dictionary<Control, Rectangle> DesignOf(Control root)
+        {
+            var d = new Dictionary<Control, Rectangle>();
+            Action<Control> walk = null;
+            walk = r => { foreach (Control c in r.Controls) { d[c] = c.Bounds; walk(c); } };
+            walk(root);
+            return d;
+        }
+
+        /// <summary>Puts every control where its design numbers times k say. Fonts are left alone: a point size is physical and
+        /// Windows already draws it bigger on a scaled screen.</summary>
+        static void PlaceFromDesign(Control root, Dictionary<Control, Rectangle> design, float k)
+        {
+            foreach (Control c in root.Controls)
+            {
+                Rectangle b;
+                if (design.TryGetValue(c, out b))
+                {
+                    switch (c.Dock)
+                    {
+                        case DockStyle.None:
+                            c.SetBounds((int)Math.Round(b.X * k), (int)Math.Round(b.Y * k), (int)Math.Round(b.Width * k), (int)Math.Round(b.Height * k));
+                            break;
+                        case DockStyle.Bottom:
+                        case DockStyle.Top:
+                            c.Height = (int)Math.Round(b.Height * k);
+                            break;
+                        case DockStyle.Left:
+                        case DockStyle.Right:
+                            c.Width = (int)Math.Round(b.Width * k);
+                            break;
+                    }
+                }
+                PlaceFromDesign(c, design, k);
+            }
+        }
+
+        /// <summary>The screen's own scale, or the one the preview harness asks for.</summary>
+        static float DpiScale(Control c, float scale)
+        {
+            if (scale > 0) return scale;
+            try { using (var g = c.CreateGraphics()) return Math.Max(1f, g.DpiY / 96f); } catch { return 1f; }
+        }
+
+        static Rectangle WorkArea(Form f)
+        {
+            return PreviewWorkArea.IsEmpty ? Screen.FromControl(f).WorkingArea : new Rectangle(0, 0, PreviewWorkArea.Width, PreviewWorkArea.Height);
+        }
+
         /// <summary>Only the preview harness uses this: it makes the text as big as a scaled screen would, on a test machine whose
         /// own screen is at 100 per cent.</summary>
         public static void PreviewFonts(Form f, float k)
@@ -337,13 +354,22 @@ namespace BPlus.LiveMap.Setup
         /// <summary>The settings the tool reads from this same file. Only what makes sense without a drawing is offered.</summary>
         static void ShowSettings(Form owner)
         {
+            using (var f = BuildSettings()) { f.ShowDialog(owner); }
+        }
+
+        /// <summary>The settings window, built but not shown, laid out from its design numbers at the real screen scale and
+        /// capped to the work area, so no field or button is cut off on a large text scale or a small screen.</summary>
+        public static Form BuildSettings()
+        {
             var kv = new KvFile(SettingsPath);
-            using (var f = new Form
+            var f = new Form
             {
                 Text = "B+ CAD Tools - settings", BackColor = Bar, ForeColor = Text, Font = Body,
                 FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(540, 420), ShowInTaskbar = false
-            })
+                StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(540, 420), ShowInTaskbar = false,
+                AutoScaleMode = AutoScaleMode.None, ShowIcon = true
+            };
+            try { var ic = AppIcon(InstallLogic.DefaultTarget()); if (ic != null) f.Icon = ic; } catch { }
             {
                 f.Controls.Add(L("These are the tool's own settings. A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
                 f.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
@@ -380,8 +406,22 @@ namespace BPlus.LiveMap.Setup
                 };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
                 f.AcceptButton = ok; f.CancelButton = cancel;
-                f.ShowDialog(owner);
+
+                var design = DesignOf(f);
+                Action sizeUp = () =>
+                {
+                    float sc = DpiScale(f, PreviewScale);
+                    PlaceFromDesign(f, design, sc);
+                    var wa = WorkArea(f);
+                    int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(420 * sc), wa.Height - 40);
+                    f.ClientSize = new Size(w, h);
+                    f.AutoScrollMinSize = new Size(w, (int)Math.Ceiling(420 * sc));
+                    f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
+                };
+                f.Load += (s0, e0) => sizeUp();
+                f.Shown += (s0, e0) => sizeUp();
             }
+            return f;
         }
     }
 }
