@@ -81,6 +81,49 @@ jobs:
           Get-Process BPlusCadTools -ErrorAction SilentlyContinue | Stop-Process -Force
           if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Host "PROBLEM: $_" }; exit 1 }
           Write-Host 'UPDATE TEST PASSED'
+      - name: AutoCAD that will not close must not be killed, and the update must stop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bun = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\BPlusCadTools.bundle\PackageContents.xml'
+          $fakeDir = Join-Path $env:TEMP 'fakecad'
+          New-Item -ItemType Directory -Force -Path $fakeDir | Out-Null
+          $fake = Join-Path $fakeDir 'acad.exe'
+          Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') $fake -Force     # named acad, but has no window to close
+          $fa = Start-Process -FilePath $fake -ArgumentList '/c','ping -n 60 127.0.0.1 > nul' -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $before = (Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique
+          $p = Start-Process -FilePath 'cad-tools/out/BPlusCadTools-Setup.exe' -ArgumentList '/S','/CONFIRMED','/CADWAIT','8' -PassThru -Wait
+          Write-Host "SETUP EXIT: $($p.ExitCode)"
+          $after = (Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique
+          Write-Host "BUNDLE BEFORE: $before  AFTER: $after"
+          $still = Get-Process -Id $fa.Id -ErrorAction SilentlyContinue
+          Write-Host "STAND-IN AUTOCAD STILL RUNNING: $([bool]$still)"
+          if (-not $still) { Stop-Process -Id $fa.Id -Force -ErrorAction SilentlyContinue; Write-Host 'PROBLEM: the setup killed the process it could not close'; exit 1 }
+          Stop-Process -Id $fa.Id -Force
+          if ($p.ExitCode -eq 0) { Write-Host 'PROBLEM: the setup reported success while AutoCAD was still open'; exit 1 }
+          Write-Host 'AUTOCAD-REFUSED TEST PASSED'
+
+      - name: AutoCAD that closes normally lets the update through
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bun = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\BPlusCadTools.bundle\PackageContents.xml'
+          $fakeDir = Join-Path $env:TEMP 'fakecad2'
+          New-Item -ItemType Directory -Force -Path $fakeDir | Out-Null
+          $fake = Join-Path $fakeDir 'acad.exe'
+          Copy-Item (Join-Path $env:SystemRoot 'System32\notepad.exe') $fake -Force   # named acad, closes when asked
+          $fa = Start-Process -FilePath $fake -PassThru
+          Start-Sleep 3
+          $p = Start-Process -FilePath 'cad-tools/out/BPlusCadTools-Setup.exe' -ArgumentList '/S','/CONFIRMED','/CADWAIT','30' -PassThru -Wait
+          Write-Host "SETUP EXIT: $($p.ExitCode)"
+          $gone = -not [bool](Get-Process -Id $fa.Id -ErrorAction SilentlyContinue)
+          Write-Host "STAND-IN AUTOCAD CLOSED: $gone"
+          Write-Host "BUNDLE AFTER: $((Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique)"
+          if (-not $gone) { Write-Host 'PROBLEM: the stand-in AutoCAD was not closed by the normal request'; exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Host 'PROBLEM: the setup did not finish the update after AutoCAD closed'; exit 1 }
+          Write-Host 'AUTOCAD-CLOSED TEST PASSED'
+
       - name: Keep the install log
         if: always()
         uses: actions/upload-artifact@v4

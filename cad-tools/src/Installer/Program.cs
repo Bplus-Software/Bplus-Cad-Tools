@@ -64,6 +64,8 @@ namespace BPlus.LiveMap.Setup
         static System.Diagnostics.Process[] CadProcs() { try { return System.Diagnostics.Process.GetProcessesByName("acad"); } catch { return new System.Diagnostics.Process[0]; } }
 
         // Asks every AutoCAD / Civil 3D window to close the normal way (AutoCAD shows its own save prompts). Never kills a process. Returns false if the user cancels or 10 minutes pass.
+        static int CadWaitSeconds = 600;   // the test passes /CADWAIT to shorten this; the real run waits ten minutes
+
         static bool CloseCad(System.Collections.Generic.List<string> reopen)
         {
             var procs = CadProcs(); if (procs.Length == 0) return true;
@@ -82,7 +84,7 @@ namespace BPlus.LiveMap.Setup
                     if (f.AskAgain) { f.AskAgain = false; ask(); }
                     var left = CadProcs(); if (left.Length == 0) break;
                     double sec = (DateTime.UtcNow - start).TotalSeconds;
-                    if (sec > 600) return false;
+                    if (sec > CadWaitSeconds) return false;
                     if (!slow && sec > 20) { slow = true; f.Msg.Text = Tr("AutoCAD is still open. If you kept a drawing, save it and close AutoCAD: the update then continues by itself. Nothing is closed by force.\n\n(If AutoCAD runs as administrator, Windows blocks the close request: close it yourself.)"); }
                 }
                 f.Msg.Text = Tr("AutoCAD closed. Installing...");
@@ -141,7 +143,12 @@ namespace BPlus.LiveMap.Setup
                     }
                 }
                 catch (Exception e) { Log("Reopen list: " + e.Message); }
-                if (!silent) { if (confirmed) System.Threading.Thread.Sleep(1500); if (!CloseCad(reopen)) { Log("Cancelled while waiting for AutoCAD to close."); MessageBox.Show(Tr("The update was not installed because AutoCAD was still open. Your current version is unchanged."), "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Information); return 1; } }
+                int wi = Array.FindIndex(args, a => a.Equals("/CADWAIT", StringComparison.OrdinalIgnoreCase));
+                int wsec = 0;
+                bool waitSet = wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out wsec) && wsec > 0;
+                if (waitSet) CadWaitSeconds = wsec;
+                if (waitSet) Log("AutoCAD wait set to " + CadWaitSeconds + " seconds (test only).");
+                if (!silent || waitSet) { if (confirmed) System.Threading.Thread.Sleep(1500); if (!CloseCad(reopen)) { Log("Cancelled while waiting for AutoCAD to close."); MessageBox.Show(Tr("The update was not installed because AutoCAD was still open. Your current version is unchanged."), "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Information); return 1; } }
                 Log("Install started. Installer " + Assembly.GetExecutingAssembly().GetName().Version + ", OS " + Environment.OSVersion);
                 InstallLogic.RemoveLegacy(InstallLogic.LegacyTarget(), Log);
                 try { Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstKey, false); } catch { }
