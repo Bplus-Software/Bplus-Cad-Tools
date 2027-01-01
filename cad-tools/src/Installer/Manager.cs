@@ -182,21 +182,51 @@ namespace BPlus.LiveMap.Setup
             Action place = () => { close.Left = bar.ClientSize.Width - close.Width - 18; };
             bar.Resize += (s, e) => place();
 
+            // Every child is placed from its design position times one factor, so Load, Shown and a screen change can all run
+            // without the layout ever compounding. Fonts are not touched: a point size is physical and Windows already renders
+            // it bigger on a scaled screen.
+            var baseBounds = new Dictionary<Control, Rectangle>();
+            Action<Control> capture = null;
+            capture = root => { foreach (Control c in root.Controls) { baseBounds[c] = c.Bounds; capture(c); } };
+            capture(f);
+
+            Action<Control, float> place1 = null;
+            place1 = (root, k) =>
+            {
+                foreach (Control c in root.Controls)
+                {
+                    Rectangle b;
+                    if (baseBounds.TryGetValue(c, out b))
+                    {
+                        switch (c.Dock)
+                        {
+                            case DockStyle.None:
+                                c.SetBounds((int)Math.Round(b.X * k), (int)Math.Round(b.Y * k), (int)Math.Round(b.Width * k), (int)Math.Round(b.Height * k));
+                                break;
+                            case DockStyle.Bottom:
+                            case DockStyle.Top:
+                                c.Height = (int)Math.Round(b.Height * k);
+                                break;
+                            case DockStyle.Left:
+                            case DockStyle.Right:
+                                c.Width = (int)Math.Round(b.Width * k);
+                                break;
+                        }
+                    }
+                    place1(c, k);
+                }
+            };
+
             // The window's own size follows the real DPI, then is capped to the work area; the body scrolls if the rows are taller.
             Action sizeUp = () =>
             {
                 float sc = scale > 0 ? scale : 1f;
                 if (scale <= 0) { try { using (var g = f.CreateGraphics()) sc = Math.Max(1f, g.DpiY / 96f); } catch { } }
-                if (sc > 1.01f)
-                {
-                    // The text is bigger on a scaled screen (a point size is physical), so the fonts are scaled with the boxes;
-                    // measuring the buttons again after that is what stops a label being cut off.
-                    ScaleFonts(f, sc);
-                    ScaleAll(body, sc); ScaleAll(bar, sc);
-                    fit(addBtn); fit(updBtn); fit(setBtn); fit(saveTools); fit(close);
-                    updBtn.Left = addBtn.Right + 12; setBtn.Left = updBtn.Right + 12;
-                    toolsNote.Left = saveTools.Right + 12;
-                }
+                place1(f, sc);
+                // The buttons are as wide as their own text, measured after the scale, so no label can be cut off.
+                fit(addBtn); fit(updBtn); fit(setBtn); fit(saveTools); fit(close);
+                updBtn.Left = addBtn.Right + (int)Math.Round(12 * sc); setBtn.Left = updBtn.Right + (int)Math.Round(12 * sc);
+                toolsNote.Left = saveTools.Right + (int)Math.Round(12 * sc);
                 var wa = PreviewWorkArea.IsEmpty ? Screen.FromControl(f).WorkingArea : new Rectangle(0, 0, PreviewWorkArea.Width, PreviewWorkArea.Height);
                 int w = Math.Min((int)Math.Ceiling(660 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(786 * sc), wa.Height - 40);
                 f.Size = new Size(w + (f.Width - f.ClientSize.Width), h + (f.Height - f.ClientSize.Height));
@@ -271,25 +301,17 @@ namespace BPlus.LiveMap.Setup
             Application.Run(f);
         }
 
-        /// <summary>Multiplies every control's font size by the screen scale, as a scaled screen does.</summary>
-        static void ScaleFonts(Control parent, float k)
-        {
-            foreach (Control c in parent.Controls)
-            {
-                try { if (c.Font != null) c.Font = new Font(c.Font.FontFamily, c.Font.Size * k, c.Font.Style); } catch { }
-                ScaleFonts(c, k);
-            }
-        }
-
-        /// <summary>Multiplies every child's position and size by the screen scale once, keeping docks.</summary>
-        static void ScaleAll(Control parent, float k)
+        /// <summary>Only the preview harness uses this: it makes the text as big as a scaled screen would, on a test machine whose
+        /// own screen is at 100 per cent.</summary>
+        public static void PreviewFonts(Form f, float k)
         {
             if (k <= 1.01f) return;
-            foreach (Control c in parent.Controls)
-            {
-                if (c.Dock == DockStyle.None) c.SetBounds((int)Math.Round(c.Left * k), (int)Math.Round(c.Top * k), (int)Math.Round(c.Width * k), (int)Math.Round(c.Height * k));
-                ScaleAll(c, k);
-            }
+            foreach (Control c in All(f)) { try { if (c.Font != null) c.Font = new Font(c.Font.FontFamily, c.Font.Size * k, c.Font.Style); } catch { } }
+        }
+
+        static IEnumerable<Control> All(Control root)
+        {
+            foreach (Control c in root.Controls) { yield return c; foreach (var g in All(c)) yield return g; }
         }
 
         /// <summary>The tool's own icon: the copy in the installed bundle, or the one inside this program.</summary>

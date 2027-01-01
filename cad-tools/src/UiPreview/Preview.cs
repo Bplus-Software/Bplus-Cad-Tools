@@ -20,11 +20,13 @@ namespace BPlus.LiveMap.Setup
             string target = InstallLogic.DefaultTarget();
             var cases = new[]
             {
-                new { Name = "100pct", Scale = 1.00f, Screen = new Size(1920, 1040) },
-                new { Name = "125pct", Scale = 1.25f, Screen = new Size(1920, 1040) },
-                new { Name = "150pct", Scale = 1.50f, Screen = new Size(1920, 1040) },
+                // The test machine's own screen is 1024x768, so every case fits inside it and the pictures show the
+                // real window, not one Windows has shrunk to the test screen.
+                new { Name = "100pct", Scale = 1.00f, Screen = new Size(1024, 728) },
+                new { Name = "125pct", Scale = 1.25f, Screen = new Size(1024, 728) },
+                new { Name = "150pct", Scale = 1.50f, Screen = new Size(1024, 728) },
+                new { Name = "175pct", Scale = 1.75f, Screen = new Size(1024, 728) },
                 new { Name = "150pct-1366x768", Scale = 1.50f, Screen = new Size(1366, 728) },
-                new { Name = "125pct-1366x768", Scale = 1.25f, Screen = new Size(1366, 728) },
             };
             foreach (var c in cases)
             {
@@ -34,6 +36,7 @@ namespace BPlus.LiveMap.Setup
                     Manager.PreviewWorkArea = c.Screen;
                     using (var f = Manager.Build(target, c.Scale))
                     {
+                        Manager.PreviewFonts(f, c.Scale);
                         f.StartPosition = FormStartPosition.Manual;
                         f.Location = new Point(0, 0);
                         f.Show();
