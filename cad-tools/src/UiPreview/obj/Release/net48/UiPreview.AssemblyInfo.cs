@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("UiPreview")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("0.4.75.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4de336de5273db18188c27034ee635c505525d94")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a02d27331ff4205ddb3aa91b6e7e5bb73fa592da")]
 [assembly: System.Reflection.AssemblyProductAttribute("UiPreview")]
 [assembly: System.Reflection.AssemblyTitleAttribute("B+ CAD Tools window preview")]
 [assembly: System.Reflection.AssemblyVersionAttribute("0.4.75.0")]

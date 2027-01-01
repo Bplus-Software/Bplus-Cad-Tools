@@ -418,6 +418,41 @@ namespace BPlus.LiveMap.Setup
             return box;
         }
 
+        /// <summary>A dropdown drawn in the window's own colours: the closed box, its arrow and its list are all ours, because
+        /// Windows paints a themed combo box white whatever colour it is given.</summary>
+        sealed class Picker : Panel
+        {
+            public string Value;
+            readonly string[] _items;
+            readonly Action _changed;
+            public Picker(int x, int y, int w, string[] items, string selected, Action changed)
+            {
+                Left = x; Top = y; Width = w; Height = 24; BackColor = Manager.Field; Cursor = Cursors.Hand;
+                _items = items; Value = selected; _changed = changed;
+                if (Array.IndexOf(_items, Value) < 0) Value = _items.Length > 0 ? _items[0] : "";
+                Paint += (s, e) =>
+                {
+                    using (var p2 = new Pen(Color.FromArgb(74, 88, 104))) e.Graphics.DrawRectangle(p2, 0, 0, Width - 1, Height - 1);
+                    TextRenderer.DrawText(e.Graphics, Value, Font, new Rectangle(6, 0, Width - 28, Height), Manager.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    int cx = Width - 14, cy = Height / 2 - 2;
+                    using (var b2 = new SolidBrush(Manager.Text)) e.Graphics.FillPolygon(b2, new[] { new Point(cx - 4, cy), new Point(cx + 4, cy), new Point(cx, cy + 5) });
+                };
+                Click += (s, e) =>
+                {
+                    var m = new ContextMenuStrip { BackColor = Manager.Field, ForeColor = Manager.Text, Renderer = new ToolStripProfessionalRenderer() };
+                    foreach (var it in _items)
+                    {
+                        var mi = new ToolStripMenuItem(it) { BackColor = Manager.Field, ForeColor = Manager.Text };
+                        var chosen = it;
+                        mi.Click += (a2, b2) => { Value = chosen; Invalidate(); if (_changed != null) _changed(); };
+                        m.Items.Add(mi);
+                    }
+                    m.Show(this, new Point(0, Height));
+                };
+            }
+        }
+
         /// <summary>A dropdown in the window's own colours: Windows' own drawing ignores a dark background.</summary>
         static ComboBox Combo(int x, int y, int w, object[] items, string selected)
         {
@@ -556,16 +591,16 @@ namespace BPlus.LiveMap.Setup
                 body.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
                 var cap = DarkBox(body, 350, 47, 90); cap.Text = kv.GetInt("capMb", 100).ToString();
                 body.Controls.Add(L("Map type", 18, 84, 320));
-                var kind = Combo(350, 81, 160, new object[] { "satellite", "roadmap", "hybrid" }, kv.Get("kind", "satellite"));
+                var kind = new Picker(350, 81, 160, new[] { "satellite", "roadmap", "hybrid" }, kv.Get("kind", "satellite"), null);
                 body.Controls.Add(L("Text height for labels (metres)", 18, 118, 320));
                 var th = DarkBox(body, 350, 115, 90); th.Text = kv.Get("textHeight", "1");
                 var autoT = new CheckBox { Left = 18, Top = 148, Width = 500, Text = "Text height automatic from the drawing scale", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoText", 1) == 1 };
                 body.Controls.Add(L("Point file order", 18, 184, 320));
-                var ord = Combo(350, 181, 120, new object[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }, kv.Get("pointOrder", "PENZD"));
+                var ord = new Picker(350, 181, 120, new[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }, kv.Get("pointOrder", "PENZD"), null);
                 body.Controls.Add(L("Decimals in exports", 18, 218, 320));
                 var dec = DarkBox(body, 350, 215, 70); dec.Text = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))).ToString();
                 body.Controls.Add(L("Language", 18, 252, 320));
-                var lang = Combo(350, 249, 160, new object[] { "auto", "ar", "en" }, kv.Get("language", "auto"));
+                var lang = new Picker(350, 249, 160, new[] { "auto", "ar", "en" }, kv.Get("language", "auto"), null);
                 var autoUpd = new CheckBox { Left = 18, Top = 284, Width = 500, Text = "Check for updates when AutoCAD starts (at most once a day)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoUpdate", 1) == 1 };
                 // the text fields bring their own frame, so only the others are added here
                 body.Controls.AddRange(new Control[] { kind, autoT, ord, lang, autoUpd });
@@ -623,12 +658,12 @@ namespace BPlus.LiveMap.Setup
                     double h; int capMb;
                     if (!double.TryParse(th.Text, out h) || h <= 0 || h > 50) { MessageBox.Show(f, "Text height must be a number above zero and not more than 50.", "B+ CAD Tools"); return; }
                     if (!int.TryParse(cap.Text, out capMb) || capMb < 1 || capMb > 5000) { MessageBox.Show(f, "Map data must be a whole number of MB from 1 to 5000.", "B+ CAD Tools"); return; }
-                    kv.Set("capMb", capMb); kv.Set("kind", Convert.ToString(kind.SelectedItem)); kv.Set("textHeight", th.Text.Trim());
-                    kv.Set("autoText", autoT.Checked ? 1 : 0); kv.Set("pointOrder", Convert.ToString(ord.SelectedItem));
+                    kv.Set("capMb", capMb); kv.Set("kind", kind.Value); kv.Set("textHeight", th.Text.Trim());
+                    kv.Set("autoText", autoT.Checked ? 1 : 0); kv.Set("pointOrder", ord.Value);
                     int decimals, opacity;
                     if (!int.TryParse(dec.Text.Trim(), out decimals) || decimals < 0 || decimals > 8) { MessageBox.Show(f, "Decimals must be a whole number from 0 to 8.", "B+ CAD Tools"); return; }
                     if (!int.TryParse(opac.Text.Trim(), out opacity) || opacity < 10 || opacity > 100) { MessageBox.Show(f, "Opacity must be a whole number from 10 to 100.", "B+ CAD Tools"); return; }
-                    kv.Set("decimals", decimals); kv.Set("language", Convert.ToString(lang.SelectedItem)); kv.Set("autoUpdate", autoUpd.Checked ? 1 : 0);
+                    kv.Set("decimals", decimals); kv.Set("language", lang.Value); kv.Set("autoUpdate", autoUpd.Checked ? 1 : 0);
                     kv.Set("terms", terms.Checked ? 1 : 0); kv.Set("flipRows", flip.Checked ? 1 : 0); kv.Set("opacity", opacity);
                     kv.Save();
                     MessageBox.Show(f, "Saved. The tool uses these the next time it reads them, in a running AutoCAD too.", "B+ CAD Tools");
