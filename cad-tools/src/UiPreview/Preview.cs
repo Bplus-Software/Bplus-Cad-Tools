@@ -100,6 +100,8 @@ namespace BPlus.LiveMap.Setup
                 new { Name = "settings-150pct-open1", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = false, Open = 1 },
                 new { Name = "settings-150pct-open2", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = false, Open = 2 },
                 new { Name = "settings-150pct-open3", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = false, Open = 3 },
+                new { Name = "settings-100pct-open2", Scale = 1.00f, Screen = new Size(1024, 728), Settings = true, Scroll = false, Open = 2 },
+                new { Name = "settings-100pct-open3", Scale = 1.00f, Screen = new Size(1024, 728), Settings = true, Scroll = false, Open = 3 },
             };
             foreach (var c in cases)
             {
