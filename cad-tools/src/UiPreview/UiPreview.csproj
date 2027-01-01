@@ -28,6 +28,7 @@
     <Compile Include="..\Core\Usage.cs" Link="Core\Usage.cs" />
     <Compile Include="..\Core\Update.cs" Link="Core\Update.cs" />
     <Compile Include="..\Core\ShortcutChoice.cs" Link="Core\ShortcutChoice.cs" />
+    <Compile Include="..\Core\AlwaysOn.cs" Link="Core\AlwaysOn.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\Installer\app.ico" LogicalName="app.ico" />

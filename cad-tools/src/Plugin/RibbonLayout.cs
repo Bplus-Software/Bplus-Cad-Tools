@@ -34,6 +34,12 @@ namespace BPlus.LiveMap
             return list;
         }
 
+        /// <summary>The buttons that are always in the ribbon: Settings, Check updates and About. They are what a user needs to
+        /// get out of a bad state, so they are never taken off, and a hidden entry saved for one of them is ignored.</summary>
+        public static readonly string[] AlwaysShown = BPlus.LiveMap.Core.AlwaysOn.Commands;
+
+        public static bool IsAlwaysShown(string command) { return BPlus.LiveMap.Core.AlwaysOn.Has(command); }
+
         /// <summary>hidden: command names not to show, or null for everything.</summary>
         public static Panel[] Create(Func<string, string> translate) { return Create(translate, null); }
 
@@ -46,7 +52,7 @@ namespace BPlus.LiveMap
                 if (hidden != null)
                 {
                     var keep = new System.Collections.Generic.List<Button>();
-                    foreach (var b in buttons) if (!hidden(b.Command.Trim())) keep.Add(b);
+                    foreach (var b in buttons) if (IsAlwaysShown(b.Command) || !hidden(b.Command.Trim())) keep.Add(b);
                     buttons = keep.ToArray();
                 }
                 return new Panel(translate(title), large, buttons);

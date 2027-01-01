@@ -65,6 +65,20 @@ public class RibbonHiddenToolsTests
     }
 
     [Fact]
+    public void ASettingsUpdateAndAboutCannotBeHiddenEvenByASavedEntry()
+    {
+        // A hidden entry saved by an older version must not take away the three buttons that get a user out of a bad state.
+        var hidden = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase) { "BPSETTINGS", "BPUPDATE", "BPABOUT" };
+        var shown = RibbonLayout.Create(t => t, c => hidden.Contains(c));
+        foreach (var cmd in RibbonLayout.AlwaysShown)
+            Assert.Contains(shown, p => p.Buttons.Any(b => b.Command.Trim() == cmd));
+        Assert.True(RibbonLayout.IsAlwaysShown("BPSETTINGS"));
+        Assert.True(RibbonLayout.IsAlwaysShown("BPUPDATE"));
+        Assert.True(RibbonLayout.IsAlwaysShown("BPABOUT"));
+        Assert.False(RibbonLayout.IsAlwaysShown("BPSINKS"));
+    }
+
+    [Fact]
     public void AHiddenToolLeavesTheRibbonAndEverythingElseStays()
     {
         var before = RibbonLayout.Create(t => t);

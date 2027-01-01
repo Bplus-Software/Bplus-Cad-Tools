@@ -124,15 +124,17 @@ namespace BPlus.LiveMap.Setup
             Action refresh = () =>
             {
                 var best = ShortcutChoice.Best(Shortcut.FindProducts(null));
+                string name = PreviewFound ?? (best == null ? null : best.Name);
                 bool added = Added(target);
-                found.Text = best == null ? "No AutoCAD or Civil 3D found on this computer" : "AutoCAD found: " + best.Name;
+                found.Text = name == null ? "No AutoCAD or Civil 3D found on this computer" : "AutoCAD found: " + name;
                 addedLbl.Text = added ? "Added to AutoCAD. The B+ CAD Tools tab appears when AutoCAD starts." : "Not added to AutoCAD yet.";
                 hint.Text = added ? "Nothing else is needed. Update it here whenever a newer version is out."
                                   : "Press Add to AutoCAD and the tab appears the next time AutoCAD or Civil 3D starts.";
-                addBtn.Enabled = !added && best != null;
-                // A disabled button is drawn in grey by Windows, so on the blue it read as broken text; it goes dark instead.
-                addBtn.BackColor = addBtn.Enabled ? Accent : Accent2;
-                addBtn.Text = added ? "Added" : "Add to AutoCAD"; fit(addBtn);
+                // The button stays readable in every state: blue while there is something to do, a calm dark card with a tick
+                // once it is done. A disabled button is drawn by Windows in grey, which on the blue read as broken text.
+                addBtn.BackColor = added || name == null ? Accent2 : Accent;
+                addBtn.ForeColor = added || name == null ? Color.FromArgb(196, 206, 218) : Color.White;
+                addBtn.Text = added ? "\u2713  Added" : "Add to AutoCAD"; fit(addBtn);
             };
             refresh();
 
@@ -150,12 +152,23 @@ namespace BPlus.LiveMap.Setup
             try { foreach (var c in (new KvFile(SettingsPath).Get("hiddenTools", "") ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)) hiddenNow.Add(c.Trim()); } catch { }
             foreach (var t in tools)
             {
-                int i = list.Items.Add(t[2]);
-                list.SetItemChecked(i, !hiddenNow.Contains(t[1]));
+                // Settings, Check updates and About stay in the ribbon, so they are listed ticked and cannot be unticked.
+                bool locked = AlwaysOn.Has(t[1]);
+                int i = list.Items.Add(locked ? t[2] + "   (always on)" : t[2]);
+                list.SetItemChecked(i, locked || !hiddenNow.Contains(t[1]));
             }
             var emptyNote = L("Start AutoCAD or Civil 3D once, then open this window again to see the tool list.", 20, 66, 580, Sub, Dim);
             emptyNote.Height = 40;
             if (tools.Count == 0) list.Visible = false; else emptyNote.Visible = false;
+            list.ItemCheck += (s2, e2) =>
+            {
+                if (e2.Index < 0 || e2.Index >= tools.Count) return;
+                if (AlwaysOn.Has(tools[e2.Index][1]) && e2.NewValue == CheckState.Unchecked)
+                {
+                    e2.NewValue = CheckState.Checked;   // always in the ribbon, so it cannot be taken off
+                    detail.Text = tools[e2.Index][0] + "   -   always in the ribbon, so it cannot be taken off";
+                }
+            };
             list.SelectedIndexChanged += (s2, e2) =>
             {
                 int i = list.SelectedIndex;
@@ -164,6 +177,21 @@ namespace BPlus.LiveMap.Setup
             if (list.Items.Count > 0) list.SelectedIndex = 0;
             var saveTools = B("Save the tool list", 18, 264, 0, true, 30); fit(saveTools);
             var toolsNote = L("", saveTools.Right + 12, 270, 410, Sub, Dim);
+            // Save the ticks into the same file the tool reads, leaving the always-on buttons out of the hidden list.
+            saveTools.Click += (s3, e3) =>
+            {
+                var hidden = new List<string>();
+                for (int i = 0; i < list.Items.Count && i < tools.Count; i++)
+                    if (!list.GetItemChecked(i) && !AlwaysOn.Has(tools[i][1])) hidden.Add(tools[i][1]);
+                try
+                {
+                    var kv = new KvFile(SettingsPath);
+                    kv.Set("hiddenTools", string.Join(",", hidden.ToArray()));
+                    kv.Save();
+                    toolsNote.Text = hidden.Count == 0 ? "Saved. Every tool is in the ribbon." : "Saved. " + hidden.Count + " tool(s) leave the ribbon the next time AutoCAD starts.";
+                }
+                catch (Exception ex) { toolsNote.Text = "Could not save: " + ex.Message; }
+            };
             toolsCard.Controls.AddRange(new Control[] { list, emptyNote, detail, saveTools, toolsNote });
             body.Controls.Add(toolsCard);
 
@@ -187,16 +215,20 @@ namespace BPlus.LiveMap.Setup
             bar.Resize += (s, e) => place();
 
             var design = DesignOf(f);
+            var fonts = FontsOf(f);
 
             // The window's own size follows the real DPI, then is capped to the work area; the body scrolls if the rows are taller.
             Action sizeUp = () =>
             {
                 var wa0 = WorkArea(f);
-                float sc = DpiScale(f, scale);
+                float dpiSc = DpiScale(f, scale);
+                float fontK = SimulateText && scale > 0 ? dpiSc : 1f;
                 // A window wider than the screen would have to be dragged sideways to read; it is brought down to fit instead,
-                // and only the height is left to scroll.
-                sc = Math.Min(sc, Math.Max(0.9f, (wa0.Width - 20) / 660f));
+                // text included, and only the height is left to scroll.
+                float widthFit = Math.Min(1f, Math.Max(0.75f, (wa0.Width - 20) / (660f * dpiSc)));
+                float sc = dpiSc * widthFit; fontK *= widthFit;
                 PlaceFromDesign(f, design, sc);
+                ApplyFonts(f, fonts, fontK);
                 // The buttons are as wide as their own text, measured after the scale, so no label can be cut off.
                 fit(addBtn); fit(updBtn); fit(setBtn); fit(saveTools); fit(close);
                 updBtn.Left = addBtn.Right + (int)Math.Round(12 * sc); setBtn.Left = updBtn.Right + (int)Math.Round(12 * sc);
@@ -215,6 +247,9 @@ namespace BPlus.LiveMap.Setup
 
             addBtn.Click += (s, e) =>
             {
+                if (Added(target)) { MessageBox.Show(f, "B+ CAD Tools is already added to AutoCAD. Use Check for updates when a newer version is out.", "B+ CAD Tools"); return; }
+                if (ShortcutChoice.Best(Shortcut.FindProducts(null)) == null && PreviewFound == null)
+                { MessageBox.Show(f, "No AutoCAD or Civil 3D was found on this computer, so there is nothing to add it to.", "B+ CAD Tools"); return; }
                 if (CadRunning()) { MessageBox.Show(f, "AutoCAD or Civil 3D is open. Close it completely, then press Add to AutoCAD again.\n\nNothing was changed.", "B+ CAD Tools"); return; }
                 try
                 {
@@ -314,6 +349,30 @@ namespace BPlus.LiveMap.Setup
             }
         }
 
+        /// <summary>The font size every control was built with.</summary>
+        static Dictionary<Control, float> FontsOf(Control root)
+        {
+            var d = new Dictionary<Control, float>();
+            Action<Control> walk = null;
+            walk = r => { foreach (Control c in r.Controls) { try { if (c.Font != null) d[c] = c.Font.Size; } catch { } walk(c); } };
+            walk(root);
+            return d;
+        }
+
+        /// <summary>Sets every font to its design size times k. k of 1 leaves them alone: a point size is physical, so Windows
+        /// already draws it bigger on a scaled screen. It is only used when a window had to be made smaller than the screen's own
+        /// scale to fit the screen, so the text shrinks with the boxes instead of being cut off.</summary>
+        static void ApplyFonts(Control root, Dictionary<Control, float> design, float k)
+        {
+            if (Math.Abs(k - 1f) < 0.01f) return;
+            foreach (Control c in root.Controls)
+            {
+                float fs;
+                if (design.TryGetValue(c, out fs)) { try { c.Font = new Font(c.Font.FontFamily, Math.Max(6f, fs * k), c.Font.Style); } catch { } }
+                ApplyFonts(c, design, k);
+            }
+        }
+
         /// <summary>The screen's own scale, or the one the preview harness asks for.</summary>
         static float DpiScale(Control c, float scale)
         {
@@ -326,18 +385,11 @@ namespace BPlus.LiveMap.Setup
             return PreviewWorkArea.IsEmpty ? Screen.FromControl(f).WorkingArea : new Rectangle(0, 0, PreviewWorkArea.Width, PreviewWorkArea.Height);
         }
 
-        /// <summary>Only the preview harness uses this: it makes the text as big as a scaled screen would, on a test machine whose
-        /// own screen is at 100 per cent.</summary>
-        public static void PreviewFonts(Form f, float k)
-        {
-            if (k <= 1.01f) return;
-            foreach (Control c in All(f)) { try { if (c.Font != null) c.Font = new Font(c.Font.FontFamily, c.Font.Size * k, c.Font.Style); } catch { } }
-        }
-
-        static IEnumerable<Control> All(Control root)
-        {
-            foreach (Control c in root.Controls) { yield return c; foreach (var g in All(c)) yield return g; }
-        }
+        /// <summary>Only the preview harness sets this: the test machine's screen is at 100 per cent, so the text is scaled here
+        /// to be as big as it would be on a screen at the scale being tested.</summary>
+        public static bool SimulateText = false;
+        /// <summary>Only the preview harness sets this: the name to show as found, for a test machine with no AutoCAD on it.</summary>
+        public static string PreviewFound = null;
 
         /// <summary>The tool's own icon: the copy in the installed bundle, or the one inside this program.</summary>
         static Icon AppIcon(string target)
@@ -417,11 +469,16 @@ namespace BPlus.LiveMap.Setup
                 f.AcceptButton = ok; f.CancelButton = cancel;
 
                 var design = DesignOf(f);
+                var fonts = FontsOf(f);
                 Action sizeUp = () =>
                 {
                     var wa = WorkArea(f);
-                    float sc = Math.Min(DpiScale(f, PreviewScale), Math.Max(0.9f, (wa.Width - 20) / 540f));
+                    float dpiSc = DpiScale(f, PreviewScale);
+                    float fontK = SimulateText && PreviewScale > 0 ? dpiSc : 1f;
+                    float widthFit = Math.Min(1f, Math.Max(0.75f, (wa.Width - 20) / (540f * dpiSc)));
+                    float sc = dpiSc * widthFit; fontK *= widthFit;
                     PlaceFromDesign(f, design, sc);
+                    ApplyFonts(f, fonts, fontK);
                     int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(420 * sc), wa.Height - 40);
                     f.ClientSize = new Size(w, h);
                     f.AutoScrollMinSize = new Size(w, (int)Math.Ceiling(420 * sc));

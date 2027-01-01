@@ -17,6 +17,30 @@ namespace BPlus.LiveMap.Setup
             string outDir = args.Length > 0 ? args[0] : Path.Combine(Environment.CurrentDirectory, "preview");
             Directory.CreateDirectory(outDir);
             string target = InstallLogic.DefaultTarget();
+            // His machine's state: the tool list is filled in, AutoCAD is found and the tool is already added. On the test machine
+            // the list and the installed bundle are made here, so the picture shows the real window with a full list.
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BPlus", "LiveMap");
+            Directory.CreateDirectory(dir);
+            File.WriteAllLines(Path.Combine(dir, "tools.txt"), new[]
+            {
+                "Points|BPIMPORT|Import points|Import a points file as points with codes and layers",
+                "Quick design|BPPROFILE|Quick profile|Quick longitudinal profile along a line",
+                "Quick design|BPSECTION|Quick section|Cross-sections along a line",
+                "Quick design|BPCONTOUR|Quick contour|Contour lines from points",
+                "Quick design|BPGRID|Grid|Fill a closed polyline with a grid of rectangles",
+                "Quick design|BPAXIS|Grid axes|Grid axes with bubbles",
+                "Coordinates|BPGMAPCS|Coord system|Choose the coordinate system of the drawing",
+                "Maps|BPMAPQUALITY|Map quality|Low, Normal, High or Very high",
+                "Maps|BPGMAP|Live map|Turn the live map on or off",
+                "Quantities|BPSINKS|Sinks|Find where water collects on a surface",
+                "Settings|BPSETTINGS|Settings|Options, point defaults, updates",
+                "Settings|BPUPDATE|Check updates|Check GitHub for a newer version",
+                "Settings|BPABOUT|About|Version and where settings are kept",
+            });
+            string dll = Path.Combine(target, "Contents", "net48", "BPlus.CadTools.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(dll));
+            if (!File.Exists(dll)) File.WriteAllText(dll, "");
+            Manager.PreviewFound = "Autodesk Civil 3D 2021 - English";
             // The test machine's own screen is 1024x768, so every case fits inside it and each picture shows the real window
             // rather than one Windows has shrunk to fit the test screen.
             var cases = new[]
@@ -35,10 +59,10 @@ namespace BPlus.LiveMap.Setup
                 try
                 {
                     Manager.PreviewScale = c.Scale;
+                    Manager.SimulateText = true;
                     Manager.PreviewWorkArea = c.Screen;
                     using (var f = c.Settings ? Manager.BuildSettings() : Manager.Build(target, c.Scale))
                     {
-                        Manager.PreviewFonts(f, c.Scale);
                         f.StartPosition = FormStartPosition.Manual;
                         f.Location = new Point(0, 0);
                         f.Show();
@@ -55,7 +79,7 @@ namespace BPlus.LiveMap.Setup
                     }
                 }
                 catch (Exception e) { Console.WriteLine("case " + c.Name + " failed: " + e); }
-                finally { Manager.PreviewScale = 0f; Manager.PreviewWorkArea = Size.Empty; }
+                finally { Manager.PreviewScale = 0f; Manager.PreviewWorkArea = Size.Empty; Manager.SimulateText = false; }
             }
             return 0;
         }

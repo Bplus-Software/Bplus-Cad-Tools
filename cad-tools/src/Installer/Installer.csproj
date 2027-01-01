@@ -7,7 +7,7 @@
     <LangVersion>10</LangVersion>
     <AssemblyName>BPlusCadTools-Setup</AssemblyName>
     <RootNamespace>BPlus.LiveMap.Setup</RootNamespace>
-    <AssemblyVersion>0.4.74.0</AssemblyVersion>
+    <AssemblyVersion>0.4.75.0</AssemblyVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- The icon file is included explicitly, so the default embedded-resource globbing is off. -->
@@ -24,6 +24,7 @@
     <Compile Include="..\Core\Usage.cs" Link="Core\Usage.cs" />
     <Compile Include="..\Core\Update.cs" Link="Core\Update.cs" />
     <Compile Include="..\Core\ShortcutChoice.cs" Link="Core\ShortcutChoice.cs" />
+    <Compile Include="..\Core\AlwaysOn.cs" Link="Core\AlwaysOn.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(BundleZip)" LogicalName="bundle.zip" />
