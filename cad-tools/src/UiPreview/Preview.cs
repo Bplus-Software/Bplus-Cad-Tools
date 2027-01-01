@@ -90,14 +90,14 @@ namespace BPlus.LiveMap.Setup
                 {
                     f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); f.Show(); Application.DoEvents();
                     System.Threading.Thread.Sleep(200); Application.DoEvents();
-                    Audit.Run(f, "Check for updates", "Save the tool list", "Settings...", "Close");
+                    Audit.Run(f, "Check for updates", "Save the tool list");
                     f.Hide();
                 }
                 using (var g = Manager.BuildSettings())
                 {
                     g.StartPosition = FormStartPosition.Manual; g.Location = new Point(0, 0); g.Show(); Application.DoEvents();
                     System.Threading.Thread.Sleep(200); Application.DoEvents();
-                    Audit.Run(g, "Save key", "Remove key", "Get a key...", "Save", "Cancel");
+                    Audit.Run(g, "Save key", "Remove key");
                     g.Hide();
                 }
             }

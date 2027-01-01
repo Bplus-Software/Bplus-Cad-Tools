@@ -63,18 +63,31 @@ namespace BPlus.LiveMap.Setup
         static readonly List<string> Boxes = new List<string>();
         static Timer _timer;
 
-        public static void StartDismisser()
+        static IntPtr _owner = IntPtr.Zero;
+
+        /// <summary>Closes any window that opens on top of the one under test: a message box is read first, and a dialog that a
+        /// button opened is closed so the press returns instead of hanging the test.</summary>
+        public static void StartDismisser(Form owner)
         {
+            _owner = owner.Handle;
             if (_timer != null) return;
             _timer = new Timer { Interval = 120 };
             _timer.Tick += (s, e) =>
             {
                 var h = FindWindow("#32770", null);
-                if (h == IntPtr.Zero) return;
-                var cls = new StringBuilder(64); GetClassName(h, cls, 64);
-                if (cls.ToString() != "#32770") return;
-                Boxes.Add(TextOf(h));
-                PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
+                if (h != IntPtr.Zero && h != _owner)
+                {
+                    Boxes.Add(TextOf(h));
+                    PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                    return;
+                }
+                var t = new StringBuilder(256);
+                var h2 = FindWindow(null, "B+ CAD Tools - settings");
+                if (h2 != IntPtr.Zero && h2 != _owner && GetWindowText(h2, t, 256) > 0)
+                {
+                    Boxes.Add("dialog opened: " + t);
+                    PostMessage(h2, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                }
             };
             _timer.Start();
         }
@@ -89,7 +102,7 @@ namespace BPlus.LiveMap.Setup
         /// answered, plus the text of every message box it opened.</summary>
         public static void Run(Form f, params string[] clickThese)
         {
-            StartDismisser();
+            StartDismisser(f);
             Console.WriteLine("AUDIT --- controls ---");
             foreach (var c in All(f))
             {
