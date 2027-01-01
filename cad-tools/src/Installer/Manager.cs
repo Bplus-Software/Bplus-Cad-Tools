@@ -313,7 +313,10 @@ namespace BPlus.LiveMap.Setup
                         File.WriteAllBytes(file, setup);
                         say("Starting the setup for " + newest.Version + "...");
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
-                        say("The setup window is open: finish the update there.");
+                        f.BeginInvoke((Action)(() => { try { f.Close(); } catch { } }));
+                        // This window is the program the setup has to replace. It closes itself so the new version can be put in
+                        // place, and the setup opens the new window again when it is done: one window, not two.
+                        say("The setup window is open: finish the update there. This window closes now and opens again as the new version.");
                     }
                 }
                 catch (Exception ex) { say("Could not update: " + ex.Message); }
@@ -324,12 +327,41 @@ namespace BPlus.LiveMap.Setup
             return f;
         }
 
+        /// <summary>One window only: a second copy is sent to the window that is already open instead of opening another one.</summary>
         public static void Show()
         {
             Application.EnableVisualStyles();
             DarkApp();
-            var f = Build(InstallLogic.DefaultTarget());
-            Application.Run(f);
+            bool mine;
+            var one = new System.Threading.Mutex(true, "BPlusCadToolsWindow", out mine);
+            if (!mine)
+            {
+                BringToFront();
+                return;
+            }
+            try
+            {
+                var f = Build(InstallLogic.DefaultTarget());
+                Application.Run(f);
+            }
+            finally { try { one.ReleaseMutex(); } catch { } one.Dispose(); }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr FindWindow(string cls, string title);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool SetForegroundWindow(IntPtr h);
+
+        static void BringToFront()
+        {
+            try
+            {
+                var h = FindWindow(null, "B+ CAD Tools");
+                if (h != IntPtr.Zero) { SetForegroundWindow(h); return; }
+                var p = System.Diagnostics.Process.GetProcessesByName("BPlusCadTools");
+                foreach (var x in p) { if (x.MainWindowHandle != IntPtr.Zero) { SetForegroundWindow(x.MainWindowHandle); break; } x.Dispose(); }
+            }
+            catch { }
         }
 
         /// <summary>The position and size every control had when it was built, so one factor can be applied to them as often

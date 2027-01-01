@@ -54,7 +54,7 @@ namespace BPlus.LiveMap.Setup
             protected override bool ShowWithoutActivation { get { return true; } }
             public WaitForm()
             {
-                Text = Tr("B+ CAD Tools update"); ClientSize = new System.Drawing.Size(480, 138); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = true; ShowInTaskbar = true; TopMost = false; StartPosition = FormStartPosition.Manual;
+                Text = Tr("B+ CAD Tools update"); ClientSize = new System.Drawing.Size(480, 138); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = true; ShowInTaskbar = true; TopMost = true; StartPosition = FormStartPosition.Manual;
                 var wa = Screen.PrimaryScreen.WorkingArea; Location = new System.Drawing.Point(wa.Right - Width - 20, wa.Bottom - Height - 20);
                 Controls.AddRange(new Control[] { Msg, Again, Cancel2 });
                 Again.Click += (s, e) => AskAgain = true; Cancel2.Click += (s, e) => Cancelled = true; FormClosing += (s, e) => { if (!Cancelled) { Cancelled = true; } };
@@ -169,15 +169,47 @@ namespace BPlus.LiveMap.Setup
                 // every install, so an in-app update from an older version puts the icon there too.
                 BPlus.LiveMap.Core.CadProduct iconProduct = null;
                 string managerExe = null;
+                string managerProblem = null;
+                bool closedManager = false;
                 try
                 {
                     string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BPlus", "CadTools");
                     Directory.CreateDirectory(dir);
                     managerExe = Path.Combine(dir, "BPlusCadTools.exe");
-                    File.Copy(Assembly.GetExecutingAssembly().Location, managerExe, true);
-                    Log("Manager program: " + managerExe);
+                    // The window outside AutoCAD is this same program. When an update is started from it, it is running, and a
+                    // running program cannot be replaced: the copy failed and only reached the log, so the old version stayed in
+                    // place and offered the same update again. It is now asked to close the normal way, and the copy is retried.
+                    foreach (var mp in System.Diagnostics.Process.GetProcessesByName("BPlusCadTools"))
+                    {
+                        try
+                        {
+                            if (mp.Id != System.Diagnostics.Process.GetCurrentProcess().Id)
+                            {
+                                Log("Asking the open B+ CAD Tools window (" + mp.Id + ") to close.");
+                                mp.CloseMainWindow(); closedManager = true;
+                                if (!mp.WaitForExit(10000)) Log("The open window did not close in 10 seconds.");
+                            }
+                        }
+                        catch (Exception ce) { Log("Closing the open window: " + ce.Message); }
+                        finally { mp.Dispose(); }
+                    }
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try { File.Copy(Assembly.GetExecutingAssembly().Location, managerExe, true); break; }
+                        catch (Exception ce)
+                        {
+                            if (attempt >= 20)
+                            {
+                                managerProblem = ce.Message;
+                                Log("The window program could not be replaced: " + ce);
+                                break;
+                            }
+                            System.Threading.Thread.Sleep(250);
+                        }
+                    }
+                    Log("Manager program: " + managerExe + (managerProblem == null ? "" : " (NOT replaced)"));
                 }
-                catch (Exception me) { Log("Copying the manager program: " + me.Message); }
+                catch (Exception me) { managerProblem = me.Message; Log("Copying the manager program: " + me.Message); }
                 try { iconProduct = Shortcut.Create(managerExe ?? Assembly.GetExecutingAssembly().Location, target, Log); } catch (Exception se) { Log("Desktop icon failed: " + se); }
                 using (var k = Registry.CurrentUser.CreateSubKey(UninstKey))
                 {
@@ -196,6 +228,14 @@ namespace BPlus.LiveMap.Setup
                 Log("Install finished OK.");
                 if (!silent)
                 {
+                    if (managerProblem != null)
+                        MessageBox.Show(Tr("The tool is installed, but the window outside AutoCAD could not be replaced because it is still open. Close it completely and run the setup again.\n\n(") + managerProblem + ")", "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    else if (closedManager && managerExe != null && File.Exists(managerExe))
+                    {
+                        // The old window was closed to make room: the new one is opened, so exactly one window is left open.
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(managerExe) { UseShellExecute = true }); Log("The new window was opened."); }
+                        catch (Exception oe) { Log("Opening the new window: " + oe.Message); }
+                    }
                     string iconLine = iconProduct != null ? Tr("\n\nA B+ CAD Tools icon is on your desktop: it opens ") + iconProduct.Name + Tr(" with the tool loaded.") : "";
                     if (reopen.Count > 0)
                     {
