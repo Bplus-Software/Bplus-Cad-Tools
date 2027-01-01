@@ -104,7 +104,8 @@ namespace BPlus.LiveMap.Setup
             // The rows live in their own panel that we slide, so the window scrolls with our own thin scrollbar: Windows' own
             // scrollbar draws its arrow buttons in its grey whatever the theme, and that showed as a stray square.
             var content = new Panel { Left = 0, Top = 0, Width = 640, Height = 716, BackColor = Bar };
-            body.Controls.Add(content);
+            var sb = new Panel { Width = 12, BackColor = Color.FromArgb(18, 22, 28) };
+            body.Controls.Add(content); body.Controls.Add(sb);
             f.Controls.Add(body); f.Controls.Add(bar); bar.BringToFront(); body.BringToFront();
 
             // header
@@ -244,8 +245,7 @@ namespace BPlus.LiveMap.Setup
                 sb.BringToFront();
                 sb.Invalidate();
             };
-            var sb = new Panel { Width = SbWidth, BackColor = Color.FromArgb(18, 22, 28) };
-            body.Controls.Add(sb); sb.BringToFront();
+            sb.BringToFront();
             sb.Paint += (s2, e2) =>
             {
                 int max = Math.Max(0, content.Height - body.ClientSize.Height);
