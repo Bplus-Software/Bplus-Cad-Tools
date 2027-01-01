@@ -10,6 +10,9 @@ namespace BPlus.LiveMap.Setup
     /// nothing is downloaded: each window is built, laid out and drawn to a bitmap.</summary>
     static class Preview
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
         [STAThread]
         static int Main(string[] args)
         {
@@ -155,9 +158,18 @@ namespace BPlus.LiveMap.Setup
                             else Console.WriteLine("no dropdown number " + c.Open + " for " + c.Name);
                         }
                         var bmp = new Bitmap(f.Width, f.Height);
-                        // The dropdown is our own panel inside the window now, so the window's own drawing includes it: no screen
-                        // capture, and nothing of the desktop can appear at the edges.
-                        f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                        if (c.Open > 0)
+                        {
+                            // Real screen pixels for the open dropdown: a window's own drawing can put child controls in a
+                            // different order than the screen does, and the order is the thing being checked.
+                            try
+                            {
+                                f.Location = new Point(0, 0); f.Activate(); Application.DoEvents(); System.Threading.Thread.Sleep(250);
+                                using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(f.Left, f.Top, 0, 0, new Size(f.Width, f.Height));
+                            }
+                            catch (Exception ex) { Console.WriteLine("screen capture failed for " + c.Name + ": " + ex.Message); f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height)); }
+                        }
+                        else f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                         string name = (c.Settings ? "settings-" : "window-") + c.Name.Replace("settings-", "") + ".png";
                         bmp.Save(Path.Combine(outDir, name), ImageFormat.Png);
                         if (c.Settings && Math.Abs(c.Scale - 1.0f) < 0.01f)
@@ -180,6 +192,53 @@ namespace BPlus.LiveMap.Setup
                 catch (Exception e) { Console.WriteLine("case " + c.Name + " failed: " + e); }
                 finally { Manager.PreviewScale = 0f; Manager.PreviewWorkArea = Size.Empty; Manager.SimulateText = false; }
             }
+            // The dropdown has to close on a click outside it and on Escape, not only on a choice.
+            try
+            {
+                Manager.PreviewScale = 1.5f; Manager.PreviewWorkArea = new Size(1024, 728); Manager.SimulateText = true;
+                using (var g = Manager.BuildSettings())
+                {
+                    g.StartPosition = FormStartPosition.Manual; g.Location = new Point(0, 0); g.Show(); Application.DoEvents();
+                    System.Threading.Thread.Sleep(300); Application.DoEvents();
+                    Control pick = null;
+                    Action<Control> find = null;
+                    find = cc => { foreach (Control k in cc.Controls) { if (pick == null && k.GetType().Name == "Picker") pick = k; find(k); } };
+                    find(g);
+                    Func<Control> listNow = () =>
+                    {
+                        Control found = null;
+                        Action<Control> f2 = null;
+                        f2 = cc => { foreach (Control k in cc.Controls) { if (k.GetType().Name == "PickerList") found = k; f2(k); } };
+                        f2(g);
+                        return found;
+                    };
+                    var toggle = pick.GetType().GetMethod("Toggle");
+                    toggle.Invoke(pick, null); Application.DoEvents(); System.Threading.Thread.Sleep(200); Application.DoEvents();
+                    var list = listNow();
+                    Console.WriteLine("DROPDOWN opens: " + (list != null) + " size " + (list != null ? list.Width + "x" + list.Height : "-") + " field width " + pick.Width);
+                    if (list != null)
+                    {
+                        var h = list.Handle;
+                        // a press outside the list's own rows
+                        SendMessage(h, 0x0201, (IntPtr)1, (IntPtr)((-40 & 0xFFFF) | ((-40 & 0xFFFF) << 16)));
+                        Application.DoEvents(); System.Threading.Thread.Sleep(200); Application.DoEvents();
+                        Console.WriteLine("DROPDOWN closed by a click outside: " + (listNow() == null));
+                    }
+                    toggle.Invoke(pick, null); Application.DoEvents(); System.Threading.Thread.Sleep(200); Application.DoEvents();
+                    var list2 = listNow();
+                    if (list2 != null)
+                    {
+                        SendMessage(list2.Handle, 0x0100, (IntPtr)0x1B, IntPtr.Zero);   // Escape
+                        Application.DoEvents(); System.Threading.Thread.Sleep(200); Application.DoEvents();
+                        Console.WriteLine("DROPDOWN closed by Escape: " + (listNow() == null));
+                    }
+                    else Console.WriteLine("DROPDOWN did not open a second time");
+                    g.Hide();
+                }
+            }
+            catch (Exception e) { Console.WriteLine("DROPDOWN check failed: " + e); }
+            finally { Manager.PreviewScale = 0f; Manager.PreviewWorkArea = Size.Empty; Manager.SimulateText = false; }
+
             Measure.Run(target);
 
             // Last: build the window as his machine has it and press every button, to see what each one answers.

@@ -1,0 +1,4 @@
+# Build output: never committed. Stale copies in here made the built program report an older version than its source.
+cad-tools/src/*/bin/
+cad-tools/src/*/obj/
+cad-tools/out/
