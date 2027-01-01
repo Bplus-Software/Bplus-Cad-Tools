@@ -45,7 +45,7 @@ jobs:
           Invoke-WebRequest -Uri 'https://github.com/Bplus-Software/Bplus-Cad-Tools/releases/download/cadtools-v0.4.75/BPlusCadTools-Setup.exe' -OutFile $old
           Start-Process -FilePath $old -ArgumentList '/S','/CONFIRMED' -Wait
           Start-Sleep 2
-          $before = (Get-Item $mgr).VersionInfo.FileVersion
+          $before = [System.Reflection.AssemblyName]::GetAssemblyName($mgr).Version.ToString(3)
           Write-Host "MANAGER BEFORE: $before"
           Write-Host "BUNDLE BEFORE: $((Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique)"
 
@@ -57,7 +57,7 @@ jobs:
           # the update, run the same way the tool runs it (silent here so the job does not wait on a dialog)
           Start-Process -FilePath 'cad-tools/out/BPlusCadTools-Setup.exe' -ArgumentList '/S','/CONFIRMED' -Wait
           Start-Sleep 6
-          $after = (Get-Item $mgr).VersionInfo.FileVersion
+          $after = [System.Reflection.AssemblyName]::GetAssemblyName($mgr).Version.ToString(3)
           Write-Host "MANAGER AFTER: $after"
           Write-Host "BUNDLE AFTER: $((Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique)"
           $left = @(Get-Process BPlusCadTools -ErrorAction SilentlyContinue)
@@ -74,7 +74,7 @@ jobs:
           Get-Content $log | Write-Host
 
           $problems = @()
-          if ($before -notlike '0.4.75*') { $problems += "the 0.4.75 install did not put 0.4.75 in place ($before)" }
+          if ($before -ne '0.4.75') { $problems += "the 0.4.75 install did not put 0.4.75 in place ($before)" }
           if ($after -eq $before) { $problems += "the update left the old version in place ($after)" }
           if ($left.Count -gt 1) { $problems += "the update left $($left.Count) windows open" }
           if ($n -ne 1) { $problems += "two launches gave $n windows" }
