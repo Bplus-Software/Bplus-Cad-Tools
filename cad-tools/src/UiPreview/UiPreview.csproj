@@ -8,6 +8,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>10</LangVersion>
     <AssemblyName>UiPreview</AssemblyName>
+    <AssemblyVersion>0.4.75.0</AssemblyVersion>
     <RootNamespace>BPlus.LiveMap.Setup</RootNamespace>
     <AssemblyTitle>B+ CAD Tools window preview</AssemblyTitle>
     <ApplicationIcon>..\Installer\app.ico</ApplicationIcon>

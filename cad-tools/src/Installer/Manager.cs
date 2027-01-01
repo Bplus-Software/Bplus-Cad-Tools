@@ -90,7 +90,9 @@ namespace BPlus.LiveMap.Setup
             {
                 Text = "B+ CAD Tools", BackColor = Bar, ForeColor = Text, Font = Body,
                 FormBorderStyle = FormBorderStyle.FixedSingle, MaximizeBox = false, StartPosition = FormStartPosition.CenterScreen,
-                ClientSize = new Size(660, 786), ShowInTaskbar = true, ShowIcon = true
+                ClientSize = new Size(660, 786), ShowInTaskbar = true, ShowIcon = true,
+                // The window scales itself once, from the real DPI, below. Windows' own scaling is off so nothing is scaled twice.
+                AutoScaleMode = AutoScaleMode.None
             };
             try { var ic = AppIcon(target); if (ic != null) f.Icon = ic; } catch { }
 
