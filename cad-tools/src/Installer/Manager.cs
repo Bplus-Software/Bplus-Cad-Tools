@@ -26,6 +26,7 @@ namespace BPlus.LiveMap.Setup
 
         const string Org = "https://github.com/Bplus-Software", Releases = Org + "/Bplus-Cad-Tools/releases",
             Facebook = "https://www.facebook.com/share/1Dc1WUNHUF/", YouTube = "https://youtube.com/@basem.sadoun",
+            KeyVideo = "https://youtu.be/cqYUFKL2-fE",
             Mail = "mailto:basem.sadoun@gmail.com";
 
         static void Open(string url) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
@@ -737,11 +738,13 @@ namespace BPlus.LiveMap.Setup
                 body.Controls.Add(L("Live map key (Esri)", 18, 322, 300, Bold));
                 var keyState = L("", 18, 348, 500, Sub, Dim);
                 body.Controls.Add(keyState);
-                var keyBox = DarkBox(body, 18, 372, 300, true);
-                var saveKey = B("Save key", 326, 370, 0, true, 30);
+                var keyBox = DarkBox(body, 18, 372, 220, true);
+                var saveKey = B("Save key", 246, 370, 0, true, 30);
+                // Beside the key field: the short video that shows how to make the key.
+                var watchKey = B("Watch the video", 344, 370, 0, false, 30);
                 var delKey = B("Remove key", 18, 406, 0, false, 30);
                 var openKey = B("Get a key...", 128, 406, 0, false, 30);
-                body.Controls.AddRange(new Control[] { saveKey, delKey, openKey });
+                body.Controls.AddRange(new Control[] { saveKey, watchKey, delKey, openKey });
                 var keyNote = L("", 18, 440, 500, Sub, Dim); keyNote.Height = 26;
                 var guide = L("1. Sign up free at location.arcgis.com, then in the portal: New item > Developer credentials > API key credentials.\n2. Choose Public application, tick both Basemaps privileges (Static basemap tiles and Basemap styles service), set the expiry to a year, and copy the key (Esri shows it once).\n3. Paste it above and press Save key.", 18, 470, 500, Sub, Dim);
                 guide.Height = 84;
@@ -777,6 +780,7 @@ namespace BPlus.LiveMap.Setup
                     catch (Exception ex) { keyNote.Text = "Could not remove the key: " + ex.Message; }
                 };
                 openKey.Click += (s2, e2) => Open("https://location.arcgis.com/");
+                watchKey.Click += (s2, e2) => Open(KeyVideo);
                 var ok = B("Save", 18, 8, 110, true); var cancel = B("Cancel", 138, 8, 110);
                 body.Controls.AddRange(new Control[] { ok, cancel });
                 ok.Click += (s, e) =>
@@ -796,7 +800,7 @@ namespace BPlus.LiveMap.Setup
                     f.DialogResult = DialogResult.OK;
                 };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
-                foreach (var b in new[] { saveKey, delKey, openKey }) b.Width = Math.Max(90, TextRenderer.MeasureText(b.Text, b.Font).Width + 30);
+                foreach (var b in new[] { saveKey, delKey, openKey, watchKey }) b.Width = Math.Max(90, TextRenderer.MeasureText(b.Text, b.Font).Width + 30);
                 openKey.Left = delKey.Right + 10;
                 bar.Controls.AddRange(new Control[] { ok, cancel });
                 f.AcceptButton = ok; f.CancelButton = cancel;

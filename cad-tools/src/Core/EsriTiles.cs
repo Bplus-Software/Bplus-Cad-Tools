@@ -18,6 +18,8 @@ namespace BPlus.LiveMap.Core
         public const string ImageryService = "https://ibasemaps-api.arcgis.com/arcgis/rest/services";
         public const string TilesService = "https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1";
         public const string KeyPage = "https://location.arcgis.com/";
+        /// <summary>The short video that shows how to make the key; a button beside the key field opens it.</summary>
+        public const string KeyVideo = "https://youtu.be/cqYUFKL2-fE";
         const int ImageryMaxZoom = 19, StreetsMaxZoom = 19;
 
         readonly Func<CancellationToken, Task<string>> _key; readonly HttpClient _http; readonly TileCache _cache; readonly UsageCounter _usage;

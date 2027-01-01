@@ -27,9 +27,11 @@ namespace BPlus.LiveMap
                 state.Height = 34; f.Controls.Add(state); y += 40;
 
                 f.Controls.Add(Theme.Lbl(Ar.T("Key"), 16, y + 3, 60));
-                var key = new TextBox { Left = 84, Top = y, Width = 430, BorderStyle = BorderStyle.FixedSingle }; Theme.Style(key);
+                var key = new TextBox { Left = 84, Top = y, Width = 300, BorderStyle = BorderStyle.FixedSingle }; Theme.Style(key);
                 key.Text = KeyStore.GetEsri(); f.Controls.Add(key);
-                var test = Theme.Btn(Ar.T("Test"), 524, y, 80); f.Controls.Add(test); y += 36;
+                var test = Theme.Btn(Ar.T("Test"), 392, y, 80); f.Controls.Add(test);
+                // Beside the key field: the short video that shows how to make the key.
+                var video = Theme.Btn(Ar.T("Watch the video"), 480, y, 140); f.Controls.Add(video); y += 36;
 
                 var result = Theme.Lbl("", 16, y, 620, true); result.Height = 40; result.ForeColor = Color.FromArgb(255, 200, 90); f.Controls.Add(result); y += 46;
 
@@ -89,6 +91,7 @@ namespace BPlus.LiveMap
                     });
                 };
                 get.Click += (s, e) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(EsriTiles.KeyPage) { UseShellExecute = true }); } catch (Exception ex) { Log.Write("Key page link: " + ex.Message); } };
+                video.Click += (s, e) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(EsriTiles.KeyVideo) { UseShellExecute = true }); } catch (Exception ex) { Log.Write("Key video link: " + ex.Message); } };
 
                 save.Click += (s, e) =>
                 {

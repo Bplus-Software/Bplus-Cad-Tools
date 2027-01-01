@@ -106,6 +106,7 @@ namespace BPlus.LiveMap
             ["Google: Map Tiles API key on your own billing account."] = "جوجل: مفتاح Map Tiles API على حساب الفوترة بتاعك.",
             ["Key"] = "المفتاح",
             ["Test"] = "اختبار",
+            ["Watch the video"] = "شوف الفيديو",
             ["A key is saved on this PC."] = "في مفتاح محفوظ على الجهاز.",
             ["No key is saved yet."] = "مفيش مفتاح محفوظ لسه.",
             ["1. Open the free ArcGIS Location Platform page and sign up with your email (no card).\n2. In the portal: New item > Developer credentials > API key credentials. Choose Public application, tick Basemaps > Static basemap tiles, set the expiry to a year, then copy the key.\n3. Paste it above, press Test, then Save."] = "١. افتح صفحة ArcGIS Location Platform المجانية وسجّل بإيميلك (بدون كارت).\n٢. من البوابة: New item ثم Developer credentials ثم API key credentials، اختار Public application، وعلّم على Basemaps ثم Static basemap tiles، وحدّد الصلاحية سنة، وانسخ المفتاح.\n٣. الصقه فوق واضغط اختبار ثم حفظ.",
