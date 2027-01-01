@@ -240,17 +240,20 @@ namespace BPlus.LiveMap.Setup
                 if (scroll > max) scroll = max;
                 if (scroll < 0) scroll = 0;
                 content.Top = -scroll;
-                body.Invalidate();
+                sb.Bounds = new Rectangle(Math.Max(0, body.ClientSize.Width - SbWidth), 0, SbWidth, body.ClientSize.Height);
+                sb.BringToFront();
+                sb.Invalidate();
             };
-            body.Paint += (s2, e2) =>
+            var sb = new Panel { Width = SbWidth, BackColor = Color.FromArgb(18, 22, 28) };
+            body.Controls.Add(sb); sb.BringToFront();
+            sb.Paint += (s2, e2) =>
             {
                 int max = Math.Max(0, content.Height - body.ClientSize.Height);
                 if (max <= 0) return;
-                int h = body.ClientSize.Height, w = body.ClientSize.Width;
+                int h = sb.ClientSize.Height;
                 int thumb = Math.Max(36, (int)((double)h * h / content.Height));
                 int top = (int)((double)(h - thumb) * scroll / max);
-                using (var track = new SolidBrush(Color.FromArgb(18, 22, 28))) e2.Graphics.FillRectangle(track, w - SbWidth, 0, SbWidth, h);
-                using (var th = new SolidBrush(Color.FromArgb(96, 112, 130))) e2.Graphics.FillRectangle(th, w - SbWidth + 3, top + 2, SbWidth - 6, thumb - 4);
+                using (var th = new SolidBrush(Color.FromArgb(96, 112, 130))) e2.Graphics.FillRectangle(th, 3, top + 2, SbWidth - 6, thumb - 4);
             };
             Action<Control> wheel = null;
             wheel = c =>
@@ -259,6 +262,7 @@ namespace BPlus.LiveMap.Setup
                 foreach (Control k in c.Controls) wheel(k);
             };
             wheel(body);
+            sb.MouseDown += (s2, e2) => body.Focus();
             bool dragging = false; int dragY = 0, dragStart = 0;
             body.MouseDown += (s2, e2) =>
             {
