@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
@@ -58,7 +59,8 @@ namespace BPlus.LiveMap
             var f = new Form { Text = title, BackColor = Bar, ForeColor = Text, Font = new Font("Segoe UI", 9f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(w, h), ShowInTaskbar = false };
             var icon = AppIcon(); if (icon != null) f.Icon = icon;
             DarkTitle(f);
-            f.Shown += (s0, e0) => { }; f.Load += (s0, e0) => Ar.Form(f);
+            f.Load += (s0, e0) => { Ar.Form(f); FitLabels(f); };
+            f.Shown += (s0, e0) => FitLabels(f);
             return f;
         }
         /// <summary>Sizes a dialog from its design numbers (taken before scaling) times the real screen scale, twice (Load and Shown), capped to the working area. Content never depends on measuring scaled controls.</summary>
@@ -85,6 +87,41 @@ namespace BPlus.LiveMap
             };
             f.Load += (s, e) => go(); f.Shown += (s, e) => go();
         }
+        /// <summary>Makes room for text that wraps. Every label was given one line of height, so on a large Windows text
+        /// scale a sentence that wraps to three lines was clipped and its last line sat under the next row of buttons.
+        /// Each label is grown to the height its own text needs and everything below it moves down by the same amount.</summary>
+        public static void FitLabels(Form f)
+        {
+            try
+            {
+                if (f == null) return;
+                var labels = new List<Label>();
+                foreach (Control c in f.Controls) { var l = c as Label; if (l != null && !string.IsNullOrEmpty(l.Text)) labels.Add(l); }
+                labels.Sort((a, b) => a.Top.CompareTo(b.Top));
+                int grown = 0;
+                foreach (var l in labels)
+                {
+                    if (l.Width <= 10) continue;
+                    var one = TextRenderer.MeasureText(l.Text, l.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                    if (one.Width <= l.Width) continue;                 // it fits on one line as it is
+                    var many = TextRenderer.MeasureText(l.Text, l.Font, new Size(l.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+                    int need = many.Height + 4;
+                    if (need <= l.Height) continue;
+                    int extra = need - l.Height, bottom = l.Top + l.Height;
+                    l.Height = need;
+                    foreach (Control c in f.Controls)
+                        if (c != l && c.Top >= bottom) c.Top += extra;
+                    grown += extra;
+                }
+                if (grown > 0)
+                {
+                    var wa = Screen.FromControl(f).WorkingArea;
+                    f.ClientSize = new Size(f.ClientSize.Width, Math.Min(f.ClientSize.Height + grown, wa.Height - 20));
+                }
+            }
+            catch (Exception e) { Log.Write("Dialog layout: " + e.Message); }
+        }
+
         public static Label Lbl(string t, int x, int y, int w = 360, bool dim = false) { return new Label { Text = t, Left = x, Top = y, Width = w, AutoSize = false, Height = 20, ForeColor = dim ? Dim : Text, BackColor = Color.Transparent }; }
         public static Button Btn(string t, int x, int y, int w, bool primary = false)
         {

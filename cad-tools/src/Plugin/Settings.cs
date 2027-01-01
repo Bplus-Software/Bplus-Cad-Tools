@@ -271,7 +271,7 @@ namespace BPlus.LiveMap
         static readonly string[] Orders = { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" };
         public static void Show()
         {
-            using (var f = Theme.Base("B+ CAD Tools - Settings", 520, 645))
+            using (var f = Theme.Base("B+ CAD Tools - Settings", 520, 672))
             {
                 f.Controls.Add(Theme.Lbl("Version " + App.Version + ". Updates come from GitHub: Bplus-Software/Bplus-Cad-Tools.", 16, 14, 490, true));
                 var auto = new CheckBox { Left = 16, Top = 84, Width = 480, Text = "Check for updates when AutoCAD starts (at most once a day)", Checked = Config.AutoUpdate, ForeColor = Theme.Text, BackColor = Color.Transparent };
@@ -285,14 +285,15 @@ namespace BPlus.LiveMap
                 var codes = Theme.Btn("Point codes (rules for import and Connect points)...", 16, 40, 400); var map = Theme.Btn("Live map source and key...", 184, 334, 250);
                 var upd = Theme.Btn("Check for updates now", 16, 378, 180, true); var rel = Theme.Btn("Open releases page", 204, 378, 160); var logb = Theme.Btn("Open log folder", 372, 378, 130);
                 var info = Theme.Lbl("Map data this month: " + Engine.UsageLabel + ". Panning and zooming cost nothing; only a draw downloads.\nUpdate: the installer is downloaded, its SHA-256 is checked, and you confirm before it runs.", 16, 414, 490, true); info.Height = 40;
-                var cropL = Theme.Lbl("Cutting a map: what to do with the rest", 16, 500, 300);
-                var crop = new ComboBox { Left = 330, Top = 497, Width = 170, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat }; Theme.Style(crop);
+                var info2 = Theme.Lbl("Saved maps stay beside the drawing and print; the live map never prints.", 16, 0, 490, true); info2.Top = 458;
+                var cropL = Theme.Lbl("Cutting a map: what to do with the rest", 16, 526, 300);
+                var crop = new ComboBox { Left = 330, Top = 523, Width = 170, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat }; Theme.Style(crop);
                 crop.Items.AddRange(new object[] { "Ask each time", "Keep the rest as a saved map", "Delete the rest" });
                 crop.SelectedIndex = Config.CropRest == "keep" ? 1 : Config.CropRest == "delete" ? 2 : 0;
-                var ok = Theme.Btn("Save", 324, 586, 85, true); var cancel = Theme.Btn("Cancel", 417, 586, 85);
-                var park = Theme.Btn("Parking sizes...", 16, 540, 130); park.Click += (s, e) => ParkingUi.EditPresets();
-                var road = Theme.Btn("Road section presets...", 154, 540, 170); var asmB = Theme.Btn("Section assemblies...", 332, 540, 170); asmB.Click += (s, e) => AsmUi.Edit(null); road.Click += (s, e) => SectionUi.EditPresets();
-                var showMap = Theme.Btn("Show / hide live map", 16, 458, 200); var mapOpt = Theme.Btn("Map type and opacity...", 224, 458, 200);
+                var ok = Theme.Btn("Save", 324, 612, 85, true); var cancel = Theme.Btn("Cancel", 417, 612, 85);
+                var park = Theme.Btn("Parking sizes...", 16, 566, 130); park.Click += (s, e) => ParkingUi.EditPresets();
+                var road = Theme.Btn("Road section presets...", 154, 566, 170); var asmB = Theme.Btn("Section assemblies...", 332, 566, 170); asmB.Click += (s, e) => AsmUi.Edit(null); road.Click += (s, e) => SectionUi.EditPresets();
+                var showMap = Theme.Btn("Show / hide live map", 16, 484, 200); var mapOpt = Theme.Btn("Map type and opacity...", 224, 484, 200);
                 showMap.Click += (s, e) => { try { var dd = AcApp.DocumentManager.MdiActiveDocument; f.DialogResult = DialogResult.Cancel; if (dd != null) dd.SendStringToExecute("BPGMAP ", true, false, false); } catch { } };
                 mapOpt.Click += (s, e) => { try { var dd = AcApp.DocumentManager.MdiActiveDocument; f.DialogResult = DialogResult.Cancel; if (dd != null) dd.SendStringToExecute("BPMAPOPT ", true, false, false); } catch { } };
                 codes.Click += (s, e) => { var t = SurveyUi.Codes(SurveyCad.RulesText()); if (t != null) SurveyCad.SaveRulesText(t); };
@@ -313,7 +314,7 @@ namespace BPlus.LiveMap
                     f.DialogResult = DialogResult.OK;
                 };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
-                f.Controls.AddRange(new Control[] { auto, ord, dec, th, codes, map, upd, rel, logb, info, showMap, mapOpt, park, road, asmB, cropL, crop, ok, cancel }); f.CancelButton = cancel;
+                f.Controls.AddRange(new Control[] { auto, ord, dec, th, codes, map, upd, rel, logb, info, info2, showMap, mapOpt, park, road, asmB, cropL, crop, ok, cancel }); f.CancelButton = cancel;
                 f.ShowDialog();
             }
         }
