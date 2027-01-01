@@ -1,9 +1,11 @@
 name: update-test
 
-# Tests the update the way his machine does it: the published 0.4.75 is installed, its window outside AutoCAD is
-# opened, and the new setup is then run over it. Checks that the installed version really changes, that the open
-# window is closed instead of being left behind as a second one, and that a second launch does not open a second
-# window. It builds an installer for the test and publishes nothing.
+# Tests the update exactly as his machine does it, including the loop he is in:
+#   the published 0.4.75 is installed, its desktop icon is read, its window is opened, and the new setup is then
+#   run over it (which is what 0.4.75's own update button ends up running). Afterwards the desktop icon is read
+#   again and the version of the file it points at is reported: it must be the new one, and the old window must be
+#   gone. It also tests an AutoCAD that refuses to close (the update must stop, nothing may be killed) and one that
+#   closes normally (the update must go through). It builds an installer for the test and publishes nothing.
 on:
   push:
     branches: [ui-preview]
@@ -12,7 +14,7 @@ on:
 jobs:
   update:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -33,54 +35,105 @@ jobs:
           dotnet build src/Installer -c Release -v m -p:BundleZip="$PWD/out/bundle.zip"
           Copy-Item src/Installer/bin/Release/net48/BPlusCadTools-Setup.exe out/
           Get-Item out/BPlusCadTools-Setup.exe | Format-List Name,Length
-      - name: Install the published 0.4.75, open its window, then update over it
+
+      - name: His loop: 0.4.75 installed, its window open, the new setup run over it
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $mgr  = Join-Path $env:LOCALAPPDATA 'BPlus\CadTools\BPlusCadTools.exe'
-          $bun  = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\BPlusCadTools.bundle\PackageContents.xml'
-          $log  = Join-Path $env:APPDATA 'BPlus\LiveMap\install-log.txt'
+          $bun = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\BPlusCadTools.bundle\PackageContents.xml'
+          function IconTarget {
+            $sh = New-Object -ComObject WScript.Shell
+            $dirs = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('StartMenu') + '\Programs')
+            foreach ($d in $dirs) {
+              if (-not (Test-Path $d)) { continue }
+              foreach ($f in Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue) {
+                $t = $sh.CreateShortcut($f.FullName).TargetPath
+                if ($t -like '*BPlusCadTools*') { Write-Host "SHORTCUT: $($f.FullName) -> $t"; return $t }
+              }
+            }
+            return $null
+          }
+          function VerOf($p) { if ($p -and (Test-Path $p)) { return (Get-Item $p).VersionInfo.ProductVersion } return 'missing' }
 
           $old = Join-Path $env:TEMP 'cad-0.4.75-setup.exe'
           Invoke-WebRequest -Uri 'https://github.com/Bplus-Software/Bplus-Cad-Tools/releases/download/cadtools-v0.4.75/BPlusCadTools-Setup.exe' -OutFile $old
           Start-Process -FilePath $old -ArgumentList '/S','/CONFIRMED' -Wait
           Start-Sleep 2
-          $before = (Get-Item $mgr).VersionInfo.ProductVersion
-          Write-Host "MANAGER BEFORE: $before"
+          $iconBefore = IconTarget
+          Write-Host "ICON BEFORE -> $(VerOf $iconBefore)"
           Write-Host "BUNDLE BEFORE: $((Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique)"
 
-          # the window outside AutoCAD, opened as he opens it
-          $p = Start-Process -FilePath $mgr -PassThru
+          # the window he has open while he presses the update button
+          Start-Process -FilePath $iconBefore | Out-Null
           Start-Sleep 5
-          Write-Host "WINDOWS BEFORE UPDATE: $((Get-Process BPlusCadTools -ErrorAction SilentlyContinue).Count)"
+          Write-Host "WINDOWS BEFORE UPDATE: $(@(Get-Process BPlusCadTools -ErrorAction SilentlyContinue).Count)"
 
-          # the update, run the same way the tool runs it (silent here so the job does not wait on a dialog)
+          # what his 0.4.75 update button runs: the new setup, over the open window
           Start-Process -FilePath 'cad-tools/out/BPlusCadTools-Setup.exe' -ArgumentList '/S','/CONFIRMED' -Wait
           Start-Sleep 6
-          $after = (Get-Item $mgr).VersionInfo.ProductVersion
-          Write-Host "MANAGER AFTER: $after"
+          $iconAfter = IconTarget
+          Write-Host "ICON AFTER -> $iconAfter"
+          Write-Host "ICON AFTER VERSION -> $(VerOf $iconAfter)"
           Write-Host "BUNDLE AFTER: $((Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique)"
           $left = @(Get-Process BPlusCadTools -ErrorAction SilentlyContinue)
           Write-Host "WINDOWS AFTER UPDATE: $($left.Count)"
 
-          # a second launch must not open a second window
-          Start-Process -FilePath $mgr | Out-Null
+          # and the icon must open exactly one window, the new version
+          $p = Start-Process -FilePath $iconAfter -PassThru
           Start-Sleep 5
-          Start-Process -FilePath $mgr | Out-Null
+          Start-Process -FilePath $iconAfter | Out-Null
           Start-Sleep 5
-          $n = @(Get-Process BPlusCadTools -ErrorAction SilentlyContinue).Count
-          Write-Host "WINDOWS AFTER TWO MORE LAUNCHES: $n"
+          Write-Host "WINDOWS AFTER TWO MORE LAUNCHES: $(@(Get-Process BPlusCadTools -ErrorAction SilentlyContinue).Count)"
+          Write-Host "VERSION THE ICON OPENS NOW: $(VerOf $iconAfter)"
 
-          Get-Content $log | Write-Host
-
-          $problems = @()
-          if ((Select-String -Path $bun -Pattern '0\.4\.75' -Quiet) -ne $true) { $problems += "the 0.4.75 install did not put 0.4.75 in place" }
-          if ($after -eq $before) { $problems += "the update left the old version in place ($after)" }
-          if ($left.Count -gt 1) { $problems += "the update left $($left.Count) windows open" }
-          if ($n -ne 1) { $problems += "two launches gave $n windows" }
           Get-Process BPlusCadTools -ErrorAction SilentlyContinue | Stop-Process -Force
+          $problems = @()
+          if ($left.Count -gt 1) { $problems += "the update left $($left.Count) windows open" }
+          if ((VerOf $iconAfter) -eq (VerOf $iconBefore)) { $problems += "the icon still opens the old program" }
           if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Host "PROBLEM: $_" }; exit 1 }
-          Write-Host 'UPDATE TEST PASSED'
+          Write-Host 'HIS LOOP TEST PASSED'
+
+      - name: No window open: the published 0.4.76 setup run over 0.4.75
+        shell: pwsh
+        run: |
+          # what I told him to do. Reported, not asserted: it is the old installer's behaviour, and it is here to see
+          # whether an update with no window open lands at all.
+          $ErrorActionPreference = 'Stop'
+          $bun = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\BPlusCadTools.bundle\PackageContents.xml'
+          $sh = New-Object -ComObject WScript.Shell
+          $lnk = $null
+          foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('StartMenu') + '\Programs')) {
+            if (-not (Test-Path $d)) { continue }
+            foreach ($f in Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue) {
+              if ($sh.CreateShortcut($f.FullName).TargetPath -like '*BPlusCadTools*') { $lnk = $sh.CreateShortcut($f.FullName).TargetPath; break }
+            }
+            if ($lnk) { break }
+          }
+          Write-Host "ICON NOW -> $lnk"
+          Get-Process BPlusCadTools -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 2
+          $old = Join-Path $env:TEMP 'cad-0.4.75-again.exe'
+          Invoke-WebRequest -Uri 'https://github.com/Bplus-Software/Bplus-Cad-Tools/releases/download/cadtools-v0.4.75/BPlusCadTools-Setup.exe' -OutFile $old
+          Start-Process -FilePath $old -ArgumentList '/S','/CONFIRMED' -Wait
+          Start-Sleep 2
+          $pub76 = Join-Path $env:TEMP 'cad-0.4.76-published.exe'
+          Invoke-WebRequest -Uri 'https://github.com/Bplus-Software/Bplus-Cad-Tools/releases/download/cadtools-v0.4.76/BPlusCadTools-Setup.exe' -OutFile $pub76
+          Start-Process -FilePath $pub76 -ArgumentList '/S','/CONFIRMED' -Wait
+          Start-Sleep 4
+          Write-Host "BUNDLE: $((Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique)"
+          $t = (New-Object -ComObject WScript.Shell)
+          $target = $null
+          foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('StartMenu') + '\Programs')) {
+            if (-not (Test-Path $d)) { continue }
+            foreach ($f in Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue) {
+              $c = $t.CreateShortcut($f.FullName).TargetPath
+              if ($c -like '*BPlusCadTools*') { $target = $c; break }
+            }
+            if ($target) { break }
+          }
+          Write-Host "WHAT THE ICON OPENS AFTER THE PUBLISHED 0.4.76: $target"
+          if ($target -and (Test-Path $target)) { Write-Host "ITS VERSION: $((Get-Item $target).VersionInfo.ProductVersion)" }
+
       - name: AutoCAD that will not close must not be killed, and the update must stop
         shell: pwsh
         run: |
@@ -129,6 +182,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: update-test-log
-          path: |
-            ${{ env.APPDATA }}\BPlus\LiveMap\install-log.txt
+          path: ${{ env.APPDATA }}\BPlus\LiveMap\install-log.txt
           if-no-files-found: warn

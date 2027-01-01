@@ -180,12 +180,14 @@ namespace BPlus.LiveMap.Setup
                 bool closedManager = false;
                 try
                 {
-                    string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BPlus", "CadTools");
+                    // The window outside AutoCAD is this same program, so it can never be replaced while it runs: an update that
+                    // copied over it left the old file in place and the desktop icon kept opening the old version. It is now put
+                    // in a folder of its own version, the icon is pointed at it, and older folders are removed afterwards, so an
+                    // update never has to overwrite a running program.
+                    string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BPlus", "CadTools");
+                    string dir = Path.Combine(root, Version);
                     Directory.CreateDirectory(dir);
                     managerExe = Path.Combine(dir, "BPlusCadTools.exe");
-                    // The window outside AutoCAD is this same program. When an update is started from it, it is running, and a
-                    // running program cannot be replaced: the copy failed and only reached the log, so the old version stayed in
-                    // place and offered the same update again. It is now asked to close the normal way, and the copy is retried.
                     foreach (var mp in System.Diagnostics.Process.GetProcessesByName("BPlusCadTools"))
                     {
                         try
@@ -208,12 +210,23 @@ namespace BPlus.LiveMap.Setup
                             if (attempt >= 20)
                             {
                                 managerProblem = ce.Message;
-                                Log("The window program could not be replaced: " + ce);
+                                Log("The window program could not be written: " + ce);
                                 break;
                             }
                             System.Threading.Thread.Sleep(250);
                         }
                     }
+                    // Old versions of the window, including the one file older installs kept beside these folders. Best effort:
+                    // a window that is still open holds its own file and is left alone.
+                    try
+                    {
+                        foreach (var d in Directory.GetDirectories(root))
+                            if (!string.Equals(d, dir, StringComparison.OrdinalIgnoreCase))
+                                try { Directory.Delete(d, true); Log("Removed the older window folder " + d); } catch (Exception de) { Log("Keeping " + d + ": " + de.Message); }
+                        string legacy = Path.Combine(root, "BPlusCadTools.exe");
+                        if (File.Exists(legacy)) try { File.Delete(legacy); Log("Removed the old window program beside the folders."); } catch (Exception le) { Log("Old window program kept: " + le.Message); }
+                    }
+                    catch (Exception ce) { Log("Cleaning older window folders: " + ce.Message); }
                     Log("Manager program: " + managerExe + (managerProblem == null ? "" : " (NOT replaced)"));
                 }
                 catch (Exception me) { managerProblem = me.Message; Log("Copying the manager program: " + me.Message); }
