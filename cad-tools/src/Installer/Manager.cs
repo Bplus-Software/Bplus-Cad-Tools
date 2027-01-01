@@ -82,7 +82,7 @@ namespace BPlus.LiveMap.Setup
             {
                 Text = "B+ CAD Tools", BackColor = Bar, ForeColor = Text, Font = Body,
                 FormBorderStyle = FormBorderStyle.FixedSingle, MaximizeBox = false, StartPosition = FormStartPosition.CenterScreen,
-                ClientSize = new Size(660, 780), ShowInTaskbar = true
+                ClientSize = new Size(660, 786), ShowInTaskbar = true
             })
             {
                 // ---- header
@@ -90,15 +90,15 @@ namespace BPlus.LiveMap.Setup
                 {
                     string ico = Path.Combine(target, "Contents", "BPlusCadTools.ico");
                     if (File.Exists(ico))
-                        f.Controls.Add(new PictureBox { Left = 22, Top = 20, Width = 48, Height = 48, SizeMode = PictureBoxSizeMode.Zoom, Image = new Icon(ico).ToBitmap(), BackColor = Color.Transparent });
+                        f.Controls.Add(new PictureBox { Left = 24, Top = 26, Width = 52, Height = 52, SizeMode = PictureBoxSizeMode.Zoom, Image = new Icon(ico).ToBitmap(), BackColor = Color.Transparent });
                 }
                 catch { }
-                var title = L("B+ CAD Tools", 84, 20, 300, Head); title.Height = 30;
-                var sub = L("Version " + Version + "  -  for AutoCAD and Civil 3D 2021 to 2026, for this Windows user", 84, 52, 540, Sub, Dim);
+                var title = L("B+ CAD Tools", 92, 26, 300, Head); title.Height = 30;
+                var sub = L("Version " + Version + "  -  for AutoCAD and Civil 3D 2021 to 2026, for this Windows user", 93, 60, 540, Sub, Dim);
                 f.Controls.AddRange(new Control[] { title, sub });
 
                 // ---- state card
-                var state = Pane(20, 92, 620, 132);
+                var state = Pane(20, 100, 620, 132);
                 var found = L("", 18, 14, 560, Bold);
                 var addedLbl = L("", 18, 40, 560, Body, Dim);
                 var hint = L("", 18, 64, 570, Sub, Dim); hint.Height = 34;
@@ -123,27 +123,36 @@ namespace BPlus.LiveMap.Setup
                 refresh();
 
                 // ---- tools card
-                var toolsCard = Pane(20, 236, 620, 300);
+                var toolsCard = Pane(20, 244, 620, 306);
                 toolsCard.Controls.Add(L("Tools in AutoCAD", 18, 12, 300, Bold));
                 toolsCard.Controls.Add(L("Untick a tool to take it off the ribbon. Tick it again to bring it back: nothing is removed or lost.", 18, 36, 580, Sub, Dim));
                 var list = new CheckedListBox
                 {
-                    Left = 18, Top = 62, Width = 584, Height = 182, BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.None,
+                    Left = 18, Top = 62, Width = 584, Height = 156, BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.None,
                     CheckOnClick = true, Font = Body, IntegralHeight = false
                 };
+                // The row carries the tool's name only: a long description used to run past the edge of the list. The full sentence
+                // for the tool he is looking at sits just under the list, on two lines, and wraps.
+                var detail = L("", 18, 224, 584, Sub, Dim); detail.Height = 34;
                 var tools = ReadTools();
                 var hiddenNow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 try { foreach (var c in (new KvFile(SettingsPath).Get("hiddenTools", "") ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)) hiddenNow.Add(c.Trim()); } catch { }
                 foreach (var t in tools)
                 {
                     string command = t[1], label = t[2], tip = t[3], panel = t[0];
-                    int i = list.Items.Add(label + "   -   " + Shorten(tip, 96));
+                    int i = list.Items.Add(label);
                     list.SetItemChecked(i, !hiddenNow.Contains(command));
                 }
                 if (tools.Count == 0) list.Items.Add("Start AutoCAD or Civil 3D once, then open this window again to see the tool list.");
-                var saveTools = B("Save the tool list", 18, 252, 160, true, 30);
-                var toolsNote = L("", 190, 258, 410, Sub, Dim);
-                toolsCard.Controls.AddRange(new Control[] { list, saveTools, toolsNote });
+                list.SelectedIndexChanged += (s2, e2) =>
+                {
+                    int i = list.SelectedIndex;
+                    detail.Text = (i >= 0 && i < tools.Count) ? tools[i][0] + "   -   " + tools[i][3] : "";
+                };
+                if (list.Items.Count > 0) list.SelectedIndex = 0;
+                var saveTools = B("Save the tool list", 18, 264, 160, true, 30);
+                var toolsNote = L("", 190, 270, 410, Sub, Dim);
+                toolsCard.Controls.AddRange(new Control[] { list, detail, saveTools, toolsNote });
                 f.Controls.Add(toolsCard);
                 saveTools.Click += (s, e) =>
                 {
@@ -154,7 +163,7 @@ namespace BPlus.LiveMap.Setup
                 };
 
                 // ---- about card
-                var about = Pane(20, 548, 620, 150);
+                var about = Pane(20, 562, 620, 150);
                 about.Controls.Add(L("B+ CAD Tools " + Version, 18, 12, 300, Bold));
                 about.Controls.Add(L("Early experimental version for AutoCAD and Civil 3D 2021 to 2026.", 18, 34, 560, Sub, Dim));
                 about.Controls.Add(Link("Updates: github.com/Bplus-Software/Bplus-Cad-Tools", Releases, 18, 58, 560));
@@ -166,8 +175,8 @@ namespace BPlus.LiveMap.Setup
                 about.Controls.Add(prayer);
                 f.Controls.Add(about);
 
-                var status = L("", 20, 706, 460, Sub, Dim);
-                var close = B("Close", 560, 702, 80);
+                var status = L("", 20, 720, 460, Sub, Dim);
+                var close = B("Close", 560, 716, 80);
                 f.Controls.AddRange(new Control[] { status, close });
                 close.Click += (s, e) => f.Close();
                 f.CancelButton = close;
