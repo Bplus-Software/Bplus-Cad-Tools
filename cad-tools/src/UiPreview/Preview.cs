@@ -148,27 +148,16 @@ namespace BPlus.LiveMap.Setup
                             if (c.Open <= picks.Count)
                             {
                                 var pick = picks[c.Open - 1];
-                                var onClick = pick.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                                if (onClick != null) onClick.Invoke(pick, new object[] { EventArgs.Empty });
+                                var toggle = pick.GetType().GetMethod("Toggle", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                                if (toggle != null) toggle.Invoke(pick, null);
                                 Application.DoEvents(); System.Threading.Thread.Sleep(500); Application.DoEvents();
                             }
                             else Console.WriteLine("no dropdown number " + c.Open + " for " + c.Name);
                         }
                         var bmp = new Bitmap(f.Width, f.Height);
-                        if (c.Open > 0)
-                        {
-                            // The whole test screen, so the picture shows the window exactly where it really is and the dropdown with it.
-                            try
-                            {
-                                // The window is put at the top-left corner and the picture is taken from there, so the whole window and
-                                // the open dropdown are inside the frame at any scale.
-                                f.Location = new Point(0, 0); f.Activate(); Application.DoEvents(); System.Threading.Thread.Sleep(250);
-                                using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(f.Left, f.Top, 0, 0, new Size(f.Width, f.Height));
-                            }
-                            catch (Exception ex) { Console.WriteLine("screen capture failed for " + c.Name + ": " + ex.Message); f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height)); }
-                        }
-                        else f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
-                        string name = (c.Settings ? "settings-" : "window-") + c.Name.Replace("settings-", "") + ".png";
+                        // The dropdown is our own panel inside the window now, so the window's own drawing includes it: no screen
+                        // capture, and nothing of the desktop can appear at the edges.
+                        f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                         bmp.Save(Path.Combine(outDir, name), ImageFormat.Png);
                         if (c.Settings && Math.Abs(c.Scale - 1.0f) < 0.01f)
                         {

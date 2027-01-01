@@ -434,32 +434,18 @@ namespace BPlus.LiveMap.Setup
 
         /// <summary>A dropdown drawn in the window's own colours: the closed box, its arrow and its list are all ours, because
         /// Windows paints a themed combo box white whatever colour it is given.</summary>
-        /// <summary>Every colour the menu renderer would otherwise take from the light Windows theme.</summary>
-        sealed class DarkMenuColors : ProfessionalColorTable
-        {
-            public override Color ToolStripDropDownBackground { get { return Field; } }
-            public override Color ImageMarginGradientBegin { get { return Field; } }
-            public override Color ImageMarginGradientMiddle { get { return Field; } }
-            public override Color ImageMarginGradientEnd { get { return Field; } }
-            public override Color MenuBorder { get { return Color.FromArgb(74, 88, 104); } }
-            public override Color MenuItemBorder { get { return Accent; } }
-            public override Color MenuItemSelected { get { return Color.FromArgb(40, 48, 58); } }
-            public override Color MenuItemSelectedGradientBegin { get { return Color.FromArgb(40, 48, 58); } }
-            public override Color MenuItemSelectedGradientEnd { get { return Color.FromArgb(40, 48, 58); } }
-            public override Color MenuItemPressedGradientBegin { get { return Color.FromArgb(40, 48, 58); } }
-            public override Color MenuItemPressedGradientEnd { get { return Color.FromArgb(40, 48, 58); } }
-            public override Color SeparatorDark { get { return Color.FromArgb(74, 88, 104); } }
-            public override Color SeparatorLight { get { return Color.FromArgb(74, 88, 104); } }
-        }
-
+        /// <summary>A dropdown drawn by us. Windows' own menu cannot be told to take the field's width or to start at the
+        /// field's left edge inside a scrolled body, so the list is a panel of our own placed under the field.</summary>
         sealed class Picker : Panel
         {
             public string Value;
             readonly string[] _items;
             readonly Action _changed;
+            PickerList _open;
             public Picker(int x, int y, int w, string[] items, string selected, Action changed)
             {
                 Left = x; Top = y; Width = w; Height = 24; BackColor = Manager.Field; Cursor = Cursors.Hand;
+                SetStyle(ControlStyles.Selectable, true);
                 _items = items; Value = selected; _changed = changed;
                 if (Array.IndexOf(_items, Value) < 0) Value = _items.Length > 0 ? _items[0] : "";
                 Paint += (s, e) =>
@@ -470,26 +456,94 @@ namespace BPlus.LiveMap.Setup
                     int cx = Width - 14, cy = Height / 2 - 2;
                     using (var b2 = new SolidBrush(Manager.Text)) e.Graphics.FillPolygon(b2, new[] { new Point(cx - 4, cy), new Point(cx + 4, cy), new Point(cx, cy + 5) });
                 };
-                Click += (s, e) =>
+                Click += (s, e) => Toggle();
+                KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space || e.KeyCode == Keys.Down) { Toggle(); e.Handled = true; } };
+            }
+
+            public void Toggle() { if (_open != null) { _open.CloseList(); } else { OpenList(); } }
+
+            void OpenList()
+            {
+                var host = Parent;
+                if (host == null || _items.Length == 0 || !IsHandleCreated) return;
+                var l = new PickerList(this, _items, Value);
+                int h = _items.Length * l.RowHeight + 2;
+                int top = Top + Height;
+                if (top + h > host.ClientSize.Height) top = Math.Max(0, Top - h);   // no room below it: the list opens upwards
+                l.SetBounds(Left, top, Width, h);
+                l.Gone += (s, e) => { if (_open == l) _open = null; };
+                _open = l;
+                host.Controls.Add(l);
+                l.BringToFront();
+                l.Take();
+            }
+
+            public void Choose(string v) { Value = v; Invalidate(); if (_changed != null) _changed(); }
+        }
+
+        /// <summary>The list under a Picker: our own panel, exactly the field's width, closed by a click anywhere else,
+        /// by Escape, or when the window loses focus.</summary>
+        sealed class PickerList : Panel
+        {
+            readonly Picker _owner;
+            readonly string[] _items;
+            readonly int _rowHeight;
+            int _hover;
+            bool _closed;
+            public event EventHandler Gone;
+            public int RowHeight { get { return _rowHeight; } }
+
+            public PickerList(Picker owner, string[] items, string value)
+            {
+                _owner = owner; _items = items;
+                _hover = Math.Max(0, Array.IndexOf(items, value));
+                BackColor = Manager.Field;
+                _rowHeight = TextRenderer.MeasureText("Xg", owner.Font).Height + 8;
+                SetStyle(ControlStyles.Selectable, true);
+                TabStop = true;
+                Paint += (s, e) =>
                 {
-                    // The menu is given every colour Windows paints by itself: its left margin and its selected row come out
-                    // white in a dark window otherwise, which is a white stripe inside the dropdown.
-                    var m = new ContextMenuStrip { BackColor = Manager.Field, ForeColor = Manager.Text, ShowImageMargin = false, Renderer = new ToolStripProfessionalRenderer(new DarkMenuColors()) };
-                    foreach (var it in _items)
+                    using (var p2 = new Pen(Color.FromArgb(74, 88, 104))) e.Graphics.DrawRectangle(p2, 0, 0, Width - 1, Height - 1);
+                    for (int i = 0; i < _items.Length; i++)
                     {
-                        var mi = new ToolStripMenuItem(it) { BackColor = Manager.Field, ForeColor = Manager.Text };
-                        var chosen = it;
-                        mi.Click += (a2, b2) => { Value = chosen; Invalidate(); if (_changed != null) _changed(); };
-                        m.Items.Add(mi);
+                        var r = new Rectangle(1, 1 + i * _rowHeight, Width - 2, _rowHeight);
+                        if (i == _hover) using (var b = new SolidBrush(Color.FromArgb(40, 48, 58))) e.Graphics.FillRectangle(b, r);
+                        TextRenderer.DrawText(e.Graphics, _items[i], Font, new Rectangle(r.X + 6, r.Y, r.Width - 10, r.Height), Manager.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                     }
-                    // The menu is the field's width and starts at the field's left edge. Showing it against the control let
-                    // Windows place it in the wrong place inside the scrolled body, so the screen point is worked out here.
-                    m.AutoSize = false;
-                    m.Width = Width;
-                    m.Height = Math.Max(Height, m.GetPreferredSize(Size.Empty).Height);
-                    m.Show(PointToScreen(new Point(0, Height)));
-                    m.Width = Width;   // set again once it is shown: the drop-down measures itself on show and takes its own width
                 };
+                MouseMove += (s, e) => { int i = (e.Y - 1) / _rowHeight; if (i >= 0 && i < _items.Length && i != _hover) { _hover = i; Invalidate(); } };
+                MouseDown += (s, e) =>
+                {
+                    int i = (e.Y - 1) / _rowHeight;
+                    if (i >= 0 && i < _items.Length) _owner.Choose(_items[i]);
+                    CloseList();     // a press outside the rows closes it too
+                };
+                KeyDown += (s, e) =>
+                {
+                    if (e.KeyCode == Keys.Escape) { CloseList(); e.Handled = true; }
+                    else if (e.KeyCode == Keys.Down) { _hover = Math.Min(_items.Length - 1, _hover + 1); Invalidate(); e.Handled = true; }
+                    else if (e.KeyCode == Keys.Up) { _hover = Math.Max(0, _hover - 1); Invalidate(); e.Handled = true; }
+                    else if (e.KeyCode == Keys.Enter) { _owner.Choose(_items[_hover]); CloseList(); e.Handled = true; }
+                };
+                Leave += (s, e) => CloseList();
+                var f = owner.FindForm();
+                if (f != null) f.Deactivate += (s, e) => CloseList();
+            }
+
+            /// <summary>While the list holds the mouse capture every press comes to it, so a click on the window behind
+            /// closes it and never reaches the control that was clicked.</summary>
+            public void Take() { try { Capture = true; Focus(); } catch { } }
+
+            public void CloseList()
+            {
+                if (_closed) return;
+                _closed = true;
+                try { Capture = false; } catch { }
+                var host = Parent;
+                if (host != null) host.Controls.Remove(this);
+                var g = Gone; Gone = null;
+                if (IsHandleCreated) BeginInvoke((Action)(() => { if (!IsDisposed) Dispose(); })); else Dispose();
+                if (g != null) g(this, EventArgs.Empty);
             }
         }
 
