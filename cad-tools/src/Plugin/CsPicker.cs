@@ -19,16 +19,16 @@ namespace BPlus.LiveMap
             var doc = AcApp.DocumentManager.MdiActiveDocument; int current = doc == null ? 0 : DrawingCs.LoadEpsg(doc.Database);
             double unit = doc == null ? 1.0 : DrawingCs.UnitToMetre(doc.Database);
             var all = CoordSys.Catalog(); string group = "Saudi Arabia"; HashSet<int> only = null; double[] picked = null; var inv = CultureInfo.InvariantCulture;
-            using (var f = Theme.Base("B+ CAD Tools - Coordinate system", 660, 660))
+            using (var f = Theme.Base("B+ CAD Tools - Coordinate system", 660, 720))
             {
                 f.Controls.Add(Theme.Lbl("Search  (name, EPSG number, country or zone)", 16, 10, 400, true));
                 var q = new TextBox { Left = 16, Top = 32, Width = 628, BorderStyle = BorderStyle.FixedSingle }; Theme.Style(q);
                 var tabs = new[] { "All", "Saudi Arabia", "Egypt", "Gulf", "UTM zones", "Lat / long" }; var tabBtns = new List<Label>(); int tx = 16;
-                var lv = new ListView { Left = 16, Top = 98, Width = 628, Height = 220, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, MultiSelect = false, HideSelection = false }; Theme.Style(lv); Theme.DarkList(lv);
+                var lv = new ListView { Left = 16, Top = 98, Width = 628, Height = 268, View = View.Details, FullRowSelect = true, BorderStyle = BorderStyle.None, MultiSelect = false, HideSelection = false }; Theme.Style(lv); Theme.DarkList(lv);
                 lv.Columns.Add("EPSG", 70); lv.Columns.Add("Name", 270); lv.Columns.Add("Where", 270);
-                var count = Theme.Lbl("", 16, 322, 400, true); var sel = Theme.Lbl("", 16, 350, 628, false); var det = Theme.Lbl("", 16, 374, 628, true);
-                var pickLbl = Theme.Lbl("", 190, 432, 460, false); var pickBtn = Theme.Btn("Pick a point", 16, 426, 160); var sugBtn = Theme.Btn("Suggest", 16, 468, 160);
-                var sugLbl = Theme.Lbl("Suggest tries every zone on the picked point and keeps those that land in Saudi Arabia or Egypt.", 190, 474, 460, true);
+                var count = Theme.Lbl("", 16, 372, 400, true); var sel = Theme.Lbl("", 16, 398, 628, false); var det = Theme.Lbl("", 16, 424, 628, true);
+                var pickLbl = Theme.Lbl("", 190, 492, 460, false); var pickBtn = Theme.Btn("Pick a point", 16, 486, 160); var sugBtn = Theme.Btn("Suggest", 16, 528, 160);
+                var sugLbl = Theme.Lbl("Suggest tries every zone on the picked point and keeps those that land in Saudi Arabia or Egypt.", 190, 534, 460, true);
                 Action refresh = () =>
                 {
                     string t = q.Text.Trim().ToLowerInvariant(); lv.Items.Clear(); int n = 0;
@@ -75,9 +75,9 @@ namespace BPlus.LiveMap
                     sugLbl.Text = g.Count + " system(s) fit. Check one against the live map before you trust it.";
                 };
                 f.Controls.AddRange(new Control[] { q, lv, count, sel, det, pickLbl, pickBtn, sugBtn, sugLbl });
-                f.Controls.Add(Theme.Lbl("The choice is saved inside this drawing. The live map, KML import / export and", 16, 520, 628, true));
-                f.Controls.Add(Theme.Lbl("Pick coordinates all use it. Change it later with BPGMAPCS.", 16, 542, 628, true));
-                var ok = Theme.Btn("Apply", 440, 596, 110, true); var cancel = Theme.Btn("Cancel", 560, 596, 84); int result = 0;
+                f.Controls.Add(Theme.Lbl("The choice is saved inside this drawing. The live map, KML import / export and", 16, 580, 628, true));
+                f.Controls.Add(Theme.Lbl("Pick coordinates all use it. Change it later with BPGMAPCS.", 16, 602, 628, true));
+                var ok = Theme.Btn("Apply", 440, 656, 110, true); var cancel = Theme.Btn("Cancel", 560, 656, 84); int result = 0;
                 ok.Click += (s, e) => { if (lv.SelectedItems.Count == 0) { MessageBox.Show(f, Ar.T("Select a system in the list first."), Ar.T("B+ CAD Tools")); return; } result = ((CoordSys)lv.SelectedItems[0].Tag).Epsg; f.DialogResult = DialogResult.OK; };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel; f.Controls.AddRange(new Control[] { ok, cancel }); f.AcceptButton = ok; f.CancelButton = cancel;
                 refresh(); show(lv.SelectedItems.Count > 0 ? lv.SelectedItems[0].Tag as CoordSys : null);

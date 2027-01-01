@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using BPlus.LiveMap.Core;
+using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
 
 namespace BPlus.LiveMap
 {
@@ -34,61 +36,66 @@ namespace BPlus.LiveMap
 
     sealed class PickedProvider : CsProvider
     {
-        readonly CoordSys _cs; readonly double _declared; readonly object _gate = new object();
-        bool _decided; double _factor = 1.0;
-        public PickedProvider(CoordSys cs) : this(cs, cs.UnitToMetre) { }
-        public PickedProvider(CoordSys cs, double declaredUnitToMetre)
+        readonly CoordSys _cs; readonly double _declared; readonly Database _db;
+        static readonly Dictionary<Database, double> _cache = new Dictionary<Database, double>();
+        /// <summary>A sentence for the user when the drawing's unit setting and its coordinates disagree, or null.</summary>
+        public static string Note;
+
+        public PickedProvider(Database db, CoordSys cs, double declaredUnitToMetre)
         {
-            _cs = cs; _declared = declaredUnitToMetre > 0 ? declaredUnitToMetre : 1.0;
+            _db = db; _cs = cs;
+            _declared = declaredUnitToMetre > 0 ? declaredUnitToMetre : 1.0;
             _cs.UnitToMetre = 1.0;
             Source = "coordinate system saved in this drawing"; Description = "EPSG:" + cs.Epsg + " " + cs.Name;
         }
 
-        /// <summary>Which unit factor turns the drawing's numbers into the system's metres. The drawing's own unit setting is
-        /// not proof: a drawing made in feet and then given metre values still says "feet", and reading metres as feet moves
-        /// the point about 500 km, which is what put a Jeddah site in the Ethiopian highlands. Both readings are tried once,
-        /// on the first point, and the one that lands inside the system's own area is used. When neither or both do, the
-        /// numbers are taken as metres, which is what a projected metric system stores.</summary>
+        /// <summary>Metres per drawing unit, decided once for this drawing and used in both directions.
+        ///
+        /// The drawing's unit setting is not proof of what its numbers mean: this drawing is named "before-meters" and says
+        /// feet, while its coordinates are metres. Reading metres as feet multiplies them by 0.3048 and moves the site about
+        /// 1,600 km, which is how a Jeddah site ended up in the Ethiopian highlands. So a UTM easting between 100 km and
+        /// 900 km with a northing under 10,000 km is taken as metres, which is the only range a UTM easting can be in; numbers
+        /// outside that range really are in the drawing's own units and are converted with them. Every other projected metric
+        /// system keeps the drawing's own unit, because its numbers have no such fixed range.</summary>
         double Factor(double x, double y)
         {
-            lock (_gate)
+            lock (_cache)
             {
-                if (_decided) return _factor;
-                _decided = true; _factor = 1.0;
-                if (Math.Abs(_declared - 1.0) > 1e-9 && _cs.IsProjectedMetric)
+                double f;
+                if (_cache.TryGetValue(_db, out f)) return f;
+                f = _declared;
+                if (Math.Abs(_declared - 1.0) > 1e-9 && _cs.IsProjectedMetric &&
+                    _cs.Name.IndexOf("UTM", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    bool utm = _cs.Name.IndexOf("UTM", StringComparison.OrdinalIgnoreCase) >= 0;
-                    if (utm)
-                    {
-                        // A UTM easting is between 100 km and 900 km and a northing under 10,000 km, whatever the drawing's
-                        // unit setting says. Numbers in that range are metres; numbers outside it are the drawing's own units.
-                        bool looksUtmMetres = Math.Abs(x) >= 100000 && Math.Abs(x) <= 900000 && y >= 0 && y <= 10000000;
-                        _factor = looksUtmMetres ? 1.0 : _declared;
-                    }
-                    else
-                    {
-                        bool okMetre = Lands(x, y, 1.0), okDeclared = Lands(x, y, _declared);
-                        _factor = okMetre && !okDeclared ? 1.0 : okDeclared && !okMetre ? _declared : 1.0;
-                    }
-                    Log.Write("Map units: the drawing says " + _declared + " m per unit; the point is read with " + _factor + " m per unit, so the map is drawn where the coordinates really are.");
+                    f = Core.MapUnits.ForUtm(x, y, _declared);
                 }
-                _cs.UnitToMetre = _factor;
-                return _factor;
+                _cache[_db] = f;
+                if (Math.Abs(f - _declared) > 1e-9)
+                    Note = "This drawing's unit setting says " + _declared.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)
+                        + " m per unit, but its coordinates are metres, so they are used as metres. Check the drawing units with BPUNITS.";
+                Log.Write("Map units: the drawing says " + _declared.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)
+                    + " m per unit; coordinates are read with " + f.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) + " m per unit.");
+                return f;
             }
         }
 
-        bool Lands(double x, double y, double unit)
+
+        public override void ToLonLat(double x, double y, out double lon, out double lat)
         {
-            try
-            {
-                _cs.UnitToMetre = unit;
-                double lon, lat; _cs.ToLonLat(x, y, out lon, out lat);
-                return _cs.InAreaOfUse(lon, lat);
-            }
-            catch { return false; }
+            double f = Factor(x, y);
+            lock (_cache) { _cs.UnitToMetre = f; }
+            _cs.ToLonLat(x, y, out lon, out lat);
         }
-        public override void ToLonLat(double x, double y, out double lon, out double lat) { Factor(x, y); _cs.ToLonLat(x, y, out lon, out lat); }
-        public override void FromLonLat(double lon, double lat, out double x, out double y) { lock (_gate) { _decided = true; _cs.UnitToMetre = _factor; } _cs.FromLonLat(lon, lat, out x, out y); }
+
+        public override void FromLonLat(double lon, double lat, out double x, out double y)
+        {
+            // The first direction asked decides the factor, so a map drawn from longitudes lands on the same numbers.
+            lock (_cache) { _cs.UnitToMetre = 1.0; }
+            double x1, y1; _cs.FromLonLat(lon, lat, out x1, out y1);
+            double f = Factor(x1, y1);
+            lock (_cache) { _cs.UnitToMetre = f; }
+            _cs.FromLonLat(lon, lat, out x, out y);
+        }
     }
 
     static class DrawingCs
@@ -112,6 +119,9 @@ namespace BPlus.LiveMap
 
         const string DictName = "BPLUS_LIVEMAP";
 
+        /// <summary>A sentence for the user when the drawing's unit setting and its coordinates disagree, or null.</summary>
+        public static string UnitNote { get { return PickedProvider.Note; } }
+
         public static double UnitToMetre(Database db)
         {
             double factor = UnitsMath.ToMeters((int)db.Insunits);
@@ -121,6 +131,22 @@ namespace BPlus.LiveMap
         /// <summary>Returns a provider, or null when the drawing has no usable coordinate system (the picker is then shown).</summary>
         public static CsProvider Get(Database db)
         {
+            // The drawing's own setting and the B+ choice are one thing: when Civil 3D or Map says one system and the tool's
+            // saved choice says another, the drawing wins and the tool follows it, so every command and every plot agree.
+            try
+            {
+                int mine = LoadEpsg(db), theirs = DrawingSystem(db);
+                if (theirs > 0 && mine > 0 && theirs != mine)
+                {
+                    var a = CoordSys.FromEpsg(mine); var b = CoordSys.FromEpsg(theirs);
+                    PickedProvider.Note = "The drawing is set to " + (b != null ? "EPSG:" + b.Epsg + " " + b.Name : "EPSG:" + theirs)
+                        + " and the B+ choice was " + (a != null ? "EPSG:" + a.Epsg + " " + a.Name : "EPSG:" + mine)
+                        + ". The drawing's own system is used and saved as the B+ choice, so they stay in step. Change it with the Coordinate system button if the drawing's setting is the wrong one.";
+                    try { SaveEpsg(db, theirs); } catch (Exception e) { Log.Write("Saving the drawing's system: " + e.Message); }
+                }
+                else if (theirs > 0 && mine == 0) { try { SaveEpsg(db, theirs); } catch { } }
+            }
+            catch (Exception e) { Log.Write("Linking the coordinate systems: " + e.Message); }
             // A system the user picked in the B+ tool always wins over older geographic data in the drawing.
             var chosen = PickedFor(db); if (chosen != null) return chosen;
             try
@@ -154,14 +180,56 @@ namespace BPlus.LiveMap
             return PickedFor(db);
         }
 
+        /// <summary>What the drawing itself says its coordinate system is, from every place AutoCAD and Civil 3D keep it:
+        /// the Map/Civil CGEOCS setting, the Civil 3D drawing settings zone, and the drawing's geographic data. Returns 0 when
+        /// none of them names a system this tool knows.</summary>
+        public static int DrawingSystem(Database db)
+        {
+            int epsg = 0;
+            try
+            {
+                object v = AcApp.GetSystemVariable("CGEOCS");
+                string code = v as string; if (code != null) { int e2 = Core.AutodeskCs.ToEpsg(code); if (e2 > 0) { epsg = e2; PickedProvider.Note = "Coordinate system read from the drawing (CGEOCS " + code.Trim() + ")."; } }
+            }
+            catch (Exception e) { Log.Write("CGEOCS: " + e.Message); }
+            if (epsg == 0)
+            {
+                string zone = CivilZone();
+                if (!string.IsNullOrEmpty(zone)) { int e3 = Core.AutodeskCs.ToEpsg(zone); if (e3 > 0) { epsg = e3; PickedProvider.Note = "Coordinate system read from the Civil 3D drawing settings (" + zone.Trim() + ")."; } }
+            }
+            return epsg;
+        }
+
+        /// <summary>The zone name in Civil 3D's own drawing settings, read without a hard reference to Civil 3D so plain AutoCAD
+        /// is unaffected.</summary>
+        static string CivilZone()
+        {
+            try
+            {
+                var t = Type.GetType("Autodesk.Civil.ApplicationServices.CivilApplication, AeccDbMgd", false);
+                if (t == null) return null;
+                var active = t.GetProperty("ActiveDocument", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                object doc = active == null ? null : active.GetValue(null, null);
+                if (doc == null) return null;
+                var settings = doc.GetType().GetProperty("Settings"); object st = settings == null ? null : settings.GetValue(doc, null);
+                var drawing = st == null ? null : st.GetType().GetProperty("DrawingSettings"); object ds = drawing == null ? null : drawing.GetValue(st, null);
+                var uz = ds == null ? null : ds.GetType().GetProperty("UnitZoneSettings"); object uzs = uz == null ? null : uz.GetValue(ds, null);
+                if (uzs == null) return null;
+                var code = uzs.GetType().GetProperty("CoordinateSystemCode"); object c = code == null ? null : code.GetValue(uzs, null);
+                string s = c as string;
+                return string.IsNullOrWhiteSpace(s) ? null : s;
+            }
+            catch (Exception e) { Log.Write("Civil 3D zone: " + e.Message); return null; }
+        }
+
         static CsProvider PickedFor(Database db)
         {
             int epsg = LoadEpsg(db);
+            if (epsg == 0) epsg = DrawingSystem(db);
             if (epsg == 0) return null;
             var cs = CoordSys.FromEpsg(epsg);
             if (cs == null) return null;
-            cs.UnitToMetre = UnitToMetre(db);
-            return new PickedProvider(cs);
+            return new PickedProvider(db, cs, UnitToMetre(db));
         }
 
         public static int LoadEpsg(Database db)

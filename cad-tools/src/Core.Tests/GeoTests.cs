@@ -201,3 +201,46 @@ public class MapUnitTests
         Assert.True(CoordSys.FromEpsg(4326).InAreaOfUse(-180, 0));
     }
 }
+
+public class AutodeskNameTests
+{
+    [Theory]
+    [InlineData("UTM84-37N", 32637)]
+    [InlineData("WGS84-UTM-37N", 32637)]
+    [InlineData("UTM84-36N", 32636)]
+    [InlineData("32637", 32637)]
+    [InlineData("GRF17-37N", 9357)]
+    [InlineData("AIND-37N", 20437)]
+    [InlineData("Ain el Abd UTM zone 37N", 20437)]
+    [InlineData("<ProjectedCoordinateSystemId>UTM84-37N</ProjectedCoordinateSystemId><Name>UTM84-37N</Name>", 32637)]
+    [InlineData("Aramco Lambert", 2318)]
+    [InlineData("Something Else", 0)]
+    [InlineData("", 0)]
+    public void AutodeskNamesBecomeEpsg(string code, int epsg)
+    {
+        Assert.Equal(epsg, AutodeskCs.ToEpsg(code));
+    }
+}
+
+public class MapUnitChoiceTests
+{
+    [Fact]
+    public void MetreValuesInAFeetDrawingStayMetres()
+    {
+        Assert.Equal(1.0, MapUnits.ForUtm(536757.002, 2370085.018, 0.3048), 6);
+    }
+
+    [Fact]
+    public void ARealFeetDrawingIsConverted()
+    {
+        // The same Jeddah site written in feet: 1,761,000 ft E, 7,775,000 ft N.
+        Assert.Equal(0.3048, MapUnits.ForUtm(1761000, 7775000, 0.3048), 6);
+    }
+
+    [Fact]
+    public void UnclearCasesUseMetres()
+    {
+        Assert.Equal(1.0, MapUnits.ForUtm(0, 0, 0.3048), 6);
+        Assert.Equal(1.0, MapUnits.ForUtm(536757, 2370085, 1.0), 6);
+    }
+}
