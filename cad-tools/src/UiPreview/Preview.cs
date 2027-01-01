@@ -63,14 +63,6 @@ namespace BPlus.LiveMap.Setup
                         System.Threading.Thread.Sleep(250);
                         Application.DoEvents();
                         if (c.Scroll) { f.AutoScrollPosition = new Point(0, 4000); Application.DoEvents(); System.Threading.Thread.Sleep(150); }
-                        if (c.Scale > 1.4f)
-                        {
-                            var pt = new Point(f.ClientSize.Width - 12, f.ClientSize.Height - 90);
-                            Control hit = f.GetChildAtPoint(pt);
-                            string path = "";
-                            for (int d = 0; d < 6 && hit != null; d++) { path += hit.GetType().Name + "[" + hit.Bounds + "] "; hit = hit.GetChildAtPoint(new Point(Math.Max(0, pt.X - hit.Left), Math.Max(0, pt.Y - hit.Top))); }
-                            Console.WriteLine("DIAG at " + pt + " -> " + path);
-                        }
                         var bmp = new Bitmap(f.Width, f.Height);
                         f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                         string name = (c.Settings ? "settings-" : "window-") + c.Name.Replace("settings-", "") + ".png";
