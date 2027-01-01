@@ -98,18 +98,33 @@ namespace BPlus.LiveMap.Setup
             try { var p = System.Diagnostics.Process.GetProcessesByName("acad"); int n = p.Length; foreach (var x in p) x.Dispose(); return n == 0 ? null : (n == 1 ? "AutoCAD or Civil 3D" : "AutoCAD or Civil 3D (" + n + " windows)"); } catch { return null; }
         }
 
+        // The window outside AutoCAD is this same program, copied into a folder of its own version. Only that copy is
+        // started with no arguments and shows the window; the setup file, wherever it was downloaded to, installs.
+        static bool IsInstalledCopy()
+        {
+            try
+            {
+                string me = Path.GetFullPath(System.Reflection.Assembly.GetExecutingAssembly().Location);
+                string root = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BPlus", "CadTools")) + Path.DirectorySeparatorChar;
+                return me.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
             bool silent = Array.Exists(args, a => a.Equals("/S", StringComparison.OrdinalIgnoreCase));
             bool un = Array.Exists(args, a => a.Equals("/U", StringComparison.OrdinalIgnoreCase));
-            bool manager = Array.Exists(args, a => a.Equals("/M", StringComparison.OrdinalIgnoreCase)) || args.Length == 0;
+            bool manager = Array.Exists(args, a => a.Equals("/M", StringComparison.OrdinalIgnoreCase)) || (args.Length == 0 && IsInstalledCopy());
             bool confirmed = Array.Exists(args, a => a.Equals("/CONFIRMED", StringComparison.OrdinalIgnoreCase));
             Application.EnableVisualStyles();
             try
             {
                 string target = InstallLogic.DefaultTarget();
-                // Launched from the desktop icon (or with no arguments at all): the window outside AutoCAD, never an install.
+                // Launched from the desktop icon: the window outside AutoCAD, never an install. What decides it is where
+                // this file lives, not the argument list. An old window's update button starts the downloaded setup with no
+                // arguments at all, and that setup must install; opening a second window beside the old one was his bug.
                 if (manager && !un)
                 {
                     if (Directory.Exists(target) || true) { Manager.Show(); return 0; }
@@ -250,9 +265,11 @@ namespace BPlus.LiveMap.Setup
                 {
                     if (managerProblem != null)
                         MessageBox.Show(Tr("The tool is installed, but the window outside AutoCAD could not be replaced because it is still open. Close it completely and run the setup again.\n\n(") + managerProblem + ")", "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    else if (closedManager && managerExe != null && File.Exists(managerExe))
+                    else if (managerExe != null && File.Exists(managerExe))
                     {
-                        // The old window was closed to make room: the new one is opened, so exactly one window is left open.
+                        // The new window is opened, so he is left with exactly one and it is the new version: an update
+                        // pressed in a window closes that window first, and an update with no window open still shows the
+                        // new one instead of finishing silently.
                         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(managerExe) { UseShellExecute = true }); Log("The new window was opened."); }
                         catch (Exception oe) { Log("Opening the new window: " + oe.Message); }
                     }

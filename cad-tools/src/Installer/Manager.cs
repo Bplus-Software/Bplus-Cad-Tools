@@ -312,7 +312,7 @@ namespace BPlus.LiveMap.Setup
                         string file = Path.Combine(Path.GetTempPath(), "BPlusCadTools-Setup-" + newest.Version + ".exe");
                         File.WriteAllBytes(file, setup);
                         say("Starting the setup for " + newest.Version + "...");
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, "/CONFIRMED") { UseShellExecute = true });
                         f.BeginInvoke((Action)(() => { try { f.Close(); } catch { } }));
                         // This window is the program the setup has to replace. It closes itself so the new version can be put in
                         // place, and the setup opens the new window again when it is done: one window, not two.

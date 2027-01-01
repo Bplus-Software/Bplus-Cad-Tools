@@ -1,0 +1,160 @@
+name: reopen-test
+
+# Proves what he asked for: after an update the old window is closed and the new one is open by itself, showing the new
+# version - exactly one window. It covers the three ways he can press it: from a 0.4.75 window (whose update button starts
+# the downloaded setup with no arguments at all), from a 0.4.76 window, and with no window open. It also checks that a
+# setup run with no arguments installs instead of opening a second window beside the old one.
+on:
+  push:
+    branches: [ui-preview]
+  workflow_dispatch:
+
+jobs:
+  reopen:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build the new setup from this source
+        shell: pwsh
+        run: |
+          cd cad-tools
+          dotnet build src/Plugin -c Release -v m
+          New-Item -ItemType Directory -Force -Path out/BPlusCadTools.bundle/Contents/net48 | Out-Null
+          New-Item -ItemType Directory -Force -Path out/BPlusCadTools.bundle/Contents/net8 | Out-Null
+          Copy-Item bundle/PackageContents.xml out/BPlusCadTools.bundle/
+          Copy-Item src/Plugin/bin/Release/net48/BPlus.CadTools.dll out/BPlusCadTools.bundle/Contents/net48/
+          Copy-Item src/Plugin/bin/Release/net8.0-windows/BPlus.CadTools.dll out/BPlusCadTools.bundle/Contents/net8/
+          Copy-Item src/Plugin/bin/Release/net8.0-windows/System.Security.Cryptography.ProtectedData.dll out/BPlusCadTools.bundle/Contents/net8/ -ErrorAction SilentlyContinue
+          Compress-Archive -Path out/BPlusCadTools.bundle/* -DestinationPath out/bundle.zip -Force
+          dotnet build src/Installer -c Release -v m -p:BundleZip="$PWD/out/bundle.zip"
+          Copy-Item src/Installer/bin/Release/net48/BPlusCadTools-Setup.exe out/
+
+      - name: "The update closes the old window and leaves exactly one, the new version"
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bun = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\BPlusCadTools.bundle\PackageContents.xml'
+          $newSetup = (Resolve-Path 'cad-tools/out/BPlusCadTools-Setup.exe').Path
+          $newVer = (Get-Item $newSetup).VersionInfo.ProductVersion
+          Write-Host "NEW SETUP VERSION: $newVer"
+
+          function IconTarget {
+            $sh = New-Object -ComObject WScript.Shell
+            foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('StartMenu') + '\Programs')) {
+              if (-not (Test-Path $d)) { continue }
+              foreach ($f in Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue) {
+                $t = $sh.CreateShortcut($f.FullName).TargetPath
+                if ($t -like '*BPlusCadTools*') { return $t }
+              }
+            }
+            return $null
+          }
+          function VerOf($p) { if ($p -and (Test-Path $p)) { return (Get-Item $p).VersionInfo.ProductVersion } return 'missing' }
+          function Bundle { return ((Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique) -join ',' }
+          function OpenWindows {
+            $out = @()
+            foreach ($p in @(Get-Process BPlusCadTools -ErrorAction SilentlyContinue)) {
+              $f = 'unknown'; try { $f = $p.MainModule.FileName } catch { }
+              $v = 'unknown'; if ($f -ne 'unknown' -and (Test-Path $f)) { $v = (Get-Item $f).VersionInfo.ProductVersion }
+              $out += [pscustomobject]@{ Path = $f; Version = $v }
+            }
+            return $out
+          }
+          function KillAll {
+            Get-Process BPlusCadTools -ErrorAction SilentlyContinue | Stop-Process -Force
+            Get-Process BPlusCadTools-Setup -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 3
+          }
+          function InstallPublished($ver) {
+            KillAll
+            $f = Join-Path $env:TEMP "published-$ver.exe"
+            Invoke-WebRequest -Uri "https://github.com/Bplus-Software/Bplus-Cad-Tools/releases/download/cadtools-v$ver/BPlusCadTools-Setup.exe" -OutFile $f
+            Start-Process -FilePath $f -ArgumentList '/S', '/CONFIRMED' -Wait
+            Start-Sleep 3
+            Write-Host "INSTALLED $ver -> icon $(IconTarget) ($(VerOf (IconTarget))) bundle $(Bundle)"
+          }
+          function RunSetup($args2) {
+            $p = if ($args2) { Start-Process -FilePath $newSetup -ArgumentList $args2 -PassThru } else { Start-Process -FilePath $newSetup -PassThru }
+            Start-Sleep 3
+            return $p
+          }
+          function WaitWindowCount($want, $seconds) {
+            $deadline = (Get-Date).AddSeconds($seconds)
+            while ((Get-Date) -lt $deadline) {
+              if (@(OpenWindows).Count -ge $want) { break }
+              Start-Sleep -Seconds 1
+            }
+          }
+          function Report($label) {
+            $w = @(OpenWindows)
+            Write-Host "== $label"
+            Write-Host "WINDOWS: $($w.Count)"
+            foreach ($x in $w) { Write-Host "WINDOW: $($x.Path) -> $($x.Version)" }
+            Write-Host "BUNDLE NOW: $(Bundle)"
+            return $w
+          }
+          $problems = @()
+          function Judge($w, $label) {
+            if ($w.Count -ne 1) { $script:problems += "$label left $($w.Count) window(s) open" }
+            if ($w.Count -ge 1) {
+              if ($w[0].Path -notlike '*\0.4.77\BPlusCadTools.exe') { $script:problems += "$label left the window at $($w[0].Path)" }
+              if ($w[0].Version -ne $newVer) { $script:problems += "$label left the window at version $($w[0].Version), not $newVer" }
+            }
+          }
+
+          # A. the setup started the way the old window's update button starts it: no arguments at all.
+          InstallPublished '0.4.75'
+          $p = RunSetup $null
+          $title = ''
+          try { $p.Refresh(); $title = $p.MainWindowTitle } catch { }
+          Write-Host "A. NO-ARGUMENT SETUP WINDOW TITLE: '$title'"
+          Write-Host "A. WINDOWS WHILE IT WAITS: $(@(OpenWindows).Count)"
+          Write-Host "A. BUNDLE WHILE IT WAITS: $(Bundle)"
+          if ($title -ne 'B+ CAD Tools setup') { $problems += "the no-argument setup showed '$title' instead of the install question" }
+          if ((Bundle) -ne '0.4.75') { $problems += "the no-argument setup changed the install before it was confirmed" }
+          KillAll
+
+          # B. pressed in a 0.4.75 window (its own update button runs the setup with /CONFIRMED from here on).
+          InstallPublished '0.4.75'
+          Start-Process -FilePath (IconTarget) | Out-Null
+          Start-Sleep 6
+          Write-Host "B. WINDOWS BEFORE: $(@(OpenWindows).Count)"
+          $p = RunSetup '/CONFIRMED'
+          WaitWindowCount 1 120
+          Start-Sleep 5
+          $w = Report "B. AFTER AN UPDATE PRESSED IN A 0.4.75 WINDOW"
+          Judge $w "the 0.4.75 update"
+          try { if (-not $p.HasExited) { $p.Kill() } } catch { }
+          KillAll
+
+          # C. pressed in a 0.4.76 window.
+          InstallPublished '0.4.76'
+          Start-Process -FilePath (IconTarget) | Out-Null
+          Start-Sleep 6
+          Write-Host "C. WINDOWS BEFORE: $(@(OpenWindows).Count)"
+          $p = RunSetup '/CONFIRMED'
+          WaitWindowCount 1 120
+          Start-Sleep 5
+          $w = Report "C. AFTER AN UPDATE PRESSED IN A 0.4.76 WINDOW"
+          Judge $w "the 0.4.76 update"
+          try { if (-not $p.HasExited) { $p.Kill() } } catch { }
+          KillAll
+
+          # D. no window open at all.
+          InstallPublished '0.4.75'
+          Write-Host "D. WINDOWS BEFORE: $(@(OpenWindows).Count)"
+          $p = RunSetup '/CONFIRMED'
+          WaitWindowCount 1 120
+          Start-Sleep 5
+          $w = Report "D. AFTER AN UPDATE WITH NO WINDOW OPEN"
+          Judge $w "the update with no window open"
+          try { if (-not $p.HasExited) { $p.Kill() } } catch { }
+          KillAll
+
+          if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Host "PROBLEM: $_" }; exit 1 }
+          Write-Host 'REOPEN TEST PASSED'
