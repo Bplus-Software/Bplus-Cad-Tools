@@ -567,7 +567,8 @@ namespace BPlus.LiveMap.Setup
                 body.Controls.Add(L("Language", 18, 252, 320));
                 var lang = Combo(350, 249, 160, new object[] { "auto", "ar", "en" }, kv.Get("language", "auto"));
                 var autoUpd = new CheckBox { Left = 18, Top = 284, Width = 500, Text = "Check for updates when AutoCAD starts (at most once a day)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoUpdate", 1) == 1 };
-                body.Controls.AddRange(new Control[] { cap, kind, th, autoT, ord, dec, lang, autoUpd });
+                // the text fields bring their own frame, so only the others are added here
+                body.Controls.AddRange(new Control[] { kind, autoT, ord, lang, autoUpd });
 
                 // The live map key, entered here as well as inside AutoCAD. It goes through the same KeyStore, so the tool reads
                 // exactly what is saved here; the box is masked, the key is never written to a log or shown again, and an empty
@@ -579,7 +580,7 @@ namespace BPlus.LiveMap.Setup
                 var saveKey = B("Save key", 326, 370, 0, true, 30);
                 var delKey = B("Remove key", 18, 406, 0, false, 30);
                 var openKey = B("Get a key...", 128, 406, 0, false, 30);
-                body.Controls.AddRange(new Control[] { keyBox, saveKey, delKey, openKey });
+                body.Controls.AddRange(new Control[] { saveKey, delKey, openKey });
                 var keyNote = L("", 18, 440, 500, Sub, Dim); keyNote.Height = 26;
                 var guide = L("1. Sign up free at location.arcgis.com, then in the portal: New item > Developer credentials > API key credentials.\n2. Choose Public application, tick both Basemaps privileges (Static basemap tiles and Basemap styles service), set the expiry to a year, and copy the key (Esri shows it once).\n3. Paste it above and press Save key.", 18, 470, 500, Sub, Dim);
                 guide.Height = 84;
@@ -588,7 +589,6 @@ namespace BPlus.LiveMap.Setup
                 body.Controls.AddRange(new Control[] { keyNote, guide, terms, flip });
                 body.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 640, 320));
                 var opac = DarkBox(body, 350, 640, 70); opac.Text = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))).ToString();
-                body.Controls.Add(opac);
                 Action showKeyState = () =>
                 {
                     bool has = false; try { has = KeyStore.HasEsriKey; } catch { }
