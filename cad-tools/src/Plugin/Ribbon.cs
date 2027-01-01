@@ -101,10 +101,8 @@ namespace BPlus.LiveMap
                 System.IO.File.WriteAllLines(System.IO.Path.Combine(Paths.Dir, "tools.txt"), lines.ToArray());
             }
             catch (Exception e) { Log.Write("Writing the tool list: " + e.Message); }
-            // A panel whose tools are all hidden is not a panel any more: it takes no width and no tab.
-            var panels = new List<RibbonLayout.Panel>();
-            foreach (var p in RibbonLayout.Create(Ar.T, c => hidden.Contains(c))) if (p.Buttons != null && p.Buttons.Length > 0) panels.Add(p);
-            if (panels.Count == 0) panels.Add(new RibbonLayout.Panel(Ar.T("Tools"), false, new RibbonLayout.Button[0]));
+            // A panel whose tools are all hidden takes no width and no tab, so hiding enough of them brings the ribbon back to one tab.
+            var panels = new List<RibbonLayout.Panel>(RibbonLayout.WithoutEmpty(RibbonLayout.Create(Ar.T, c => hidden.Contains(c))));
             var widths = new List<double>();
             foreach (var panel in panels) widths.Add(MeasurePanel(panel));
             var counts = RibbonLayout.PackTabs(widths, AvailableWidth(), 2);   // he asked for two tabs at most

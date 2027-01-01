@@ -72,6 +72,16 @@ namespace BPlus.LiveMap
             };
         }
 
+        /// <summary>A panel whose tools are all hidden is not a panel any more: it must not take width or a tab, so what is left
+        /// can fit in fewer tabs. If everything is hidden the ribbon still needs one empty tab rather than none.</summary>
+        public static Panel[] WithoutEmpty(Panel[] panels)
+        {
+            var keep = new System.Collections.Generic.List<Panel>();
+            if (panels != null) foreach (var p in panels) if (p != null && p.Buttons != null && p.Buttons.Length > 0) keep.Add(p);
+            if (keep.Count == 0) keep.Add(new Panel("", false, new Button[0]));
+            return keep.ToArray();
+        }
+
         /// <summary>How many panels go on each tab so that no tab is wider than the ribbon, using as few tabs as possible
         /// and splitting the panels evenly between them. A panel wider than the whole ribbon still gets a tab of its own:
         /// nothing is dropped and no label is hidden.</summary>

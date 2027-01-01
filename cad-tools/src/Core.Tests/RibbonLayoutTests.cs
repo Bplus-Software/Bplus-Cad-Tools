@@ -24,6 +24,29 @@ public class RibbonLayoutTests
     }
 
     [Fact]
+    public void APanelLeftEmptyByHiddenToolsTakesNoTabSoFewerTabsAreUsed()
+    {
+        var all = RibbonLayout.Create(t => t);
+        var wide = new double[all.Length];
+        for (int i = 0; i < wide.Length; i++) wide[i] = 500;
+        Assert.True(RibbonLayout.PackTabs(wide, 1000).Length > 1, "everything shown should need more than one tab");
+
+        // Keep only the tools of the first two panels. Every other panel is left empty and must take no tab, so what remains
+        // fits one tab instead of two. Settings stays, because Settings, Check updates and About are never hidden.
+        var keep = new System.Collections.Generic.List<string>();
+        for (int i = 0; i < 2; i++) foreach (var b in all[i].Buttons) keep.Add(b.Command.Trim());
+        var left = RibbonLayout.WithoutEmpty(RibbonLayout.Create(t => t, c => !keep.Contains(c)));
+        Assert.True(left.Length < all.Length, "empty panels were not dropped");
+        Assert.All(left, p => Assert.NotEmpty(p.Buttons));
+        var widths = new double[left.Length];
+        for (int i = 0; i < widths.Length; i++) widths[i] = 300;
+        Assert.Equal(1, RibbonLayout.PackTabs(widths, 1000).Length);
+
+        // Hiding everything still leaves one tab, never none.
+        Assert.Single(RibbonLayout.WithoutEmpty(RibbonLayout.Create(t => t, c => true)));
+    }
+
+    [Fact]
     public void CompactLabelsRetainFullNamesAndUseTranslation()
     {
         var buttons = RibbonLayout.Create(s => s).SelectMany(p => p.Buttons).ToDictionary(b => b.Command.Trim());
