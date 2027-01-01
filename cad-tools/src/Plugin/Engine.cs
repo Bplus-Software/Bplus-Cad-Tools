@@ -632,12 +632,9 @@ namespace BPlus.LiveMap
             // The quality he picked is applied here, on the first draw: a higher setting starts one or two levels finer and is
             // allowed more tiles, so High gives a high-quality map without a second Raise quality step.
             int qual = Config.Quality;
-            int zoom = Mercator.ZoomFor(mpp, cLat, top) + (qual - 1) + zoomBoost;
-            if (zoom < 1) zoom = 1;
-            if (zoom > top) zoom = top;
+            int zoom = MapQuality.ZoomFor(mpp, cLat, top, qual, zoomBoost);
             if (minZoom > 0 && zoom < minZoom) zoom = Math.Min(minZoom, top);
-            int budget = qual >= 3 ? 400 : qual == 2 ? 200 : qual == 0 ? 48 : 96;
-            if (zoomBoost >= 3) budget = Math.Max(budget, 150);
+            int budget = MapQuality.TileBudget(qual, zoomBoost);
             // As sharp as the data budget allows, up to the finest picture the source has: a small working view reaches the
             // source's top zoom instead of stopping at the screen's resolution.
             for (; ; )
