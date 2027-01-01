@@ -36,7 +36,7 @@ jobs:
           Copy-Item src/Installer/bin/Release/net48/BPlusCadTools-Setup.exe out/
           Get-Item out/BPlusCadTools-Setup.exe | Format-List Name,Length
 
-      - name: His loop: 0.4.75 installed, its window open, the new setup run over it
+      - name: "His loop: 0.4.75 installed, its window open, the new setup run over it"
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -93,7 +93,7 @@ jobs:
           if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Host "PROBLEM: $_" }; exit 1 }
           Write-Host 'HIS LOOP TEST PASSED'
 
-      - name: No window open: the published 0.4.76 setup run over 0.4.75
+      - name: "No window open: the published 0.4.76 setup run over 0.4.75"
         shell: pwsh
         run: |
           # what I told him to do. Reported, not asserted: it is the old installer's behaviour, and it is here to see
