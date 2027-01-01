@@ -465,7 +465,7 @@ namespace BPlus.LiveMap.Setup
             {
                 Text = "B+ CAD Tools - settings", BackColor = Bar, ForeColor = Text, Font = Body,
                 FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(540, 672), ShowInTaskbar = false,
+                StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(540, 698), ShowInTaskbar = false,
                 AutoScaleMode = AutoScaleMode.None, ShowIcon = true
             };
             try { var ic = AppIcon(InstallLogic.DefaultTarget()); if (ic != null) f.Icon = ic; } catch { }
@@ -496,18 +496,19 @@ namespace BPlus.LiveMap.Setup
                 f.Controls.Add(L("Live map key (Esri)", 18, 322, 300, Bold));
                 var keyState = L("", 18, 348, 500, Sub, Dim);
                 f.Controls.Add(keyState);
-                var keyBox = new TextBox { Left = 18, Top = 372, Width = 320, BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle, UseSystemPasswordChar = true, Font = Body };
-                var saveKey = B("Save key", 350, 370, 0, true, 30); var delKey = B("Remove key", 470, 370, 0, false, 30);
-                var openKey = B("Get a key...", 350, 406, 0, false, 30);
+                var keyBox = new TextBox { Left = 18, Top = 372, Width = 300, BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle, UseSystemPasswordChar = true, Font = Body };
+                var saveKey = B("Save key", 326, 370, 0, true, 30);
+                var delKey = B("Remove key", 18, 406, 0, false, 30);
+                var openKey = B("Get a key...", 128, 406, 0, false, 30);
                 f.Controls.AddRange(new Control[] { keyBox, saveKey, delKey, openKey });
-                var keyNote = L("", 18, 404, 320, Sub, Dim); keyNote.Height = 30;
-                var guide = L("1. Sign up free at location.arcgis.com, then in the portal: New item > Developer credentials > API key credentials.\n2. Choose Public application, tick both Basemaps privileges (Static basemap tiles and Basemap styles service), set the expiry to a year, and copy the key (Esri shows it once).\n3. Paste it above and press Save key.", 18, 442, 500, Sub, Dim);
+                var keyNote = L("", 18, 440, 500, Sub, Dim); keyNote.Height = 26;
+                var guide = L("1. Sign up free at location.arcgis.com, then in the portal: New item > Developer credentials > API key credentials.\n2. Choose Public application, tick both Basemaps privileges (Static basemap tiles and Basemap styles service), set the expiry to a year, and copy the key (Esri shows it once).\n3. Paste it above and press Save key.", 18, 470, 500, Sub, Dim);
                 guide.Height = 62;
-                var terms = new CheckBox { Left = 18, Top = 512, Width = 500, Height = 34, Text = "I accept the map terms: the imagery is for viewing only, I will not trace or digitize from it, and I keep the Esri credit line.", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("terms", 0) == 1 };
-                var flip = new CheckBox { Left = 18, Top = 550, Width = 500, Text = "Flip the image rows (only if a map ever looks upside down)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("flipRows", 1) == 1 };
+                var terms = new CheckBox { Left = 18, Top = 538, Width = 500, Height = 34, Text = "I accept the map terms: the imagery is for viewing only, I will not trace or digitize from it, and I keep the Esri credit line.", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("terms", 0) == 1 };
+                var flip = new CheckBox { Left = 18, Top = 576, Width = 500, Text = "Flip the image rows (only if a map ever looks upside down)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("flipRows", 1) == 1 };
                 f.Controls.AddRange(new Control[] { keyNote, guide, terms, flip });
-                f.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 586, 320));
-                var opac = new NumericUpDown { Left = 350, Top = 583, Width = 70, Height = 26, Minimum = 10, Maximum = 100, Value = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                f.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 612, 320));
+                var opac = new NumericUpDown { Left = 350, Top = 609, Width = 70, Height = 26, Minimum = 10, Maximum = 100, Value = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
                 f.Controls.Add(opac);
                 Action showKeyState = () =>
                 {
@@ -535,7 +536,7 @@ namespace BPlus.LiveMap.Setup
                     catch (Exception ex) { keyNote.Text = "Could not remove the key: " + ex.Message; }
                 };
                 openKey.Click += (s2, e2) => Open("https://location.arcgis.com/");
-                var ok = B("Save", 18, 626, 110, true); var cancel = B("Cancel", 138, 626, 110);
+                var ok = B("Save", 18, 652, 110, true); var cancel = B("Cancel", 138, 652, 110);
                 f.Controls.AddRange(new Control[] { ok, cancel });
                 ok.Click += (s, e) =>
                 {
@@ -552,7 +553,7 @@ namespace BPlus.LiveMap.Setup
                 };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
                 foreach (var b in new[] { saveKey, delKey, openKey }) b.Width = Math.Max(90, TextRenderer.MeasureText(b.Text, b.Font).Width + 30);
-                delKey.Left = saveKey.Right + 10;
+                openKey.Left = delKey.Right + 10;
                 f.AcceptButton = ok; f.CancelButton = cancel;
 
                 var design = DesignOf(f);
@@ -566,9 +567,9 @@ namespace BPlus.LiveMap.Setup
                     float sc = dpiSc * widthFit; fontK *= widthFit;
                     PlaceFromDesign(f, design, sc);
                     ApplyFonts(f, fonts, fontK);
-                    int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(672 * sc), wa.Height - 40);
+                    int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(698 * sc), wa.Height - 40);
                     f.ClientSize = new Size(w, h);
-                    f.AutoScrollMinSize = new Size(w, (int)Math.Ceiling(672 * sc));
+                    f.AutoScrollMinSize = new Size(w, (int)Math.Ceiling(698 * sc));
                     f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
                 };
                 f.Load += (s0, e0) => sizeUp();
