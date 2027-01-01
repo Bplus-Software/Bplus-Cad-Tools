@@ -23,8 +23,11 @@ jobs:
           $exe = (Get-ChildItem -Recurse -Filter UiPreview.exe cad-tools/src/UiPreview/bin/Release | Select-Object -First 1).FullName
           $out = Join-Path $PWD 'preview'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $p = Start-Process -FilePath $exe -ArgumentList "`"$out`"" -Wait -PassThru
+          $log = Join-Path $PWD 'audit.txt'
+          $p = Start-Process -FilePath $exe -ArgumentList "`"$out`"" -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError (Join-Path $PWD 'audit-err.txt')
           Write-Host "exit code $($p.ExitCode)"
+          Get-Content $log | Write-Host
+          Get-Content (Join-Path $PWD 'audit-err.txt') | Write-Host
           Get-ChildItem $out | Format-Table Name,Length
           if ($p.ExitCode -ne 0) { exit 1 }
           if (-not (Get-ChildItem $out -Filter *.png)) { Write-Error 'no pictures were made'; exit 1 }
