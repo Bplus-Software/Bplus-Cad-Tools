@@ -284,11 +284,14 @@ namespace BPlus.LiveMap.Setup
             body.Resize += (s2, e2) => scrollTo();
 
             // Tabbing to a button that is below the fold brings it into view.
+            bool shownOnce = false;
+            f.Shown += (s2, e2) => { shownOnce = true; scrollTo(); };
             Action<Control> focusScroll = null;
             focusScroll = c =>
             {
                 c.Enter += (s2, e2) =>
                 {
+                    if (!shownOnce) return;
                     try
                     {
                         var r = c.RectangleToScreen(c.ClientRectangle);
