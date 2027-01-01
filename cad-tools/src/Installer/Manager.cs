@@ -100,18 +100,19 @@ namespace BPlus.LiveMap.Setup
             f.Shown += (s0, e0) => DarkChrome(f);
 
             var bar = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = Bar };
-            var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Bar };
-            // Windows paints the little square where the scrollbar meets the bottom edge in its own grey; this sits over it.
-            var corner = new Panel { Width = 20, Height = 20, BackColor = Bar };
-            f.Controls.Add(body); f.Controls.Add(bar); f.Controls.Add(corner);
-            bar.BringToFront(); body.BringToFront(); corner.BringToFront();
+            var body = new Panel { Dock = DockStyle.Fill, AutoScroll = false, BackColor = Bar };
+            // The rows live in their own panel that we slide, so the window scrolls with our own thin scrollbar: Windows' own
+            // scrollbar draws its arrow buttons in its grey whatever the theme, and that showed as a stray square.
+            var content = new Panel { Left = 0, Top = 0, Width = 640, Height = 716, BackColor = Bar };
+            body.Controls.Add(content);
+            f.Controls.Add(body); f.Controls.Add(bar); bar.BringToFront(); body.BringToFront();
 
             // header
             var logo = new PictureBox { Left = 24, Top = 24, Width = 52, Height = 52, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent };
             try { var big = Logo(target); if (big != null) { logo.Image = big; DrawSharp(logo, big); } } catch { }
             var title = L("B+ CAD Tools", 92, 24, 300, Head); title.Height = 30;
             var sub = L("Version " + Version + "  -  for AutoCAD and Civil 3D 2021 to 2026, for this Windows user", 93, 58, 540, Sub, Dim);
-            body.Controls.AddRange(new Control[] { logo, title, sub });
+            content.Controls.AddRange(new Control[] { logo, title, sub });
 
             var state = Pane(20, 98, 620, 132);
             var found = L("", 18, 14, 560, Bold);   // 18 side, 14 top: the card keeps the same padding all round
@@ -124,7 +125,7 @@ namespace BPlus.LiveMap.Setup
             // padding and never shows a hole.
             var answer = L("", 18, 64, 570, Sub, Dim); answer.Height = 26; answer.Visible = false;
             state.Controls.AddRange(new Control[] { found, addedLbl, hint, addBtn, updBtn, setBtn, answer });
-            body.Controls.Add(state);
+            content.Controls.Add(state);
 
             Action<Button> fit = b =>
             {
@@ -216,7 +217,7 @@ namespace BPlus.LiveMap.Setup
                 catch (Exception ex) { toolsNote.Text = "Could not save: " + ex.Message; }
             };
             toolsCard.Controls.AddRange(new Control[] { list, emptyNote, detail, saveTools, toolsNote });
-            body.Controls.Add(toolsCard);
+            content.Controls.Add(toolsCard);
 
             var about = Pane(20, 560, 620, 150);
             about.Controls.Add(L("B+ CAD Tools " + Version, 18, 12, 300, Bold));
@@ -227,8 +228,79 @@ namespace BPlus.LiveMap.Setup
             about.Controls.Add(Link("YouTube channel", YouTube, 262, 84, 140));
             about.Controls.Add(Link("Mail me", Mail, 404, 84, 110));
             about.Controls.Add(L("Please pray for my father (Helmi Saadoun): mercy and forgiveness.", 18, 114, 560, Sub, Dim));
-            body.Controls.Add(about);
+            content.Controls.Add(about);
             body.AutoScrollMinSize = new Size(0, 716);
+
+            // The scrollbar we draw: a track in the window's colour and a thumb in the accent colour, with the wheel and dragging.
+            const int SbWidth = 12;
+            int scroll = 0;
+            Action scrollTo = () =>
+            {
+                int max = Math.Max(0, content.Height - body.ClientSize.Height);
+                if (scroll > max) scroll = max;
+                if (scroll < 0) scroll = 0;
+                content.Top = -scroll;
+                body.Invalidate();
+            };
+            body.Paint += (s2, e2) =>
+            {
+                int max = Math.Max(0, content.Height - body.ClientSize.Height);
+                if (max <= 0) return;
+                int h = body.ClientSize.Height, w = body.ClientSize.Width;
+                int thumb = Math.Max(36, (int)((double)h * h / content.Height));
+                int top = (int)((double)(h - thumb) * scroll / max);
+                using (var track = new SolidBrush(Color.FromArgb(18, 22, 28))) e2.Graphics.FillRectangle(track, w - SbWidth, 0, SbWidth, h);
+                using (var th = new SolidBrush(Color.FromArgb(96, 112, 130))) e2.Graphics.FillRectangle(th, w - SbWidth + 3, top + 2, SbWidth - 6, thumb - 4);
+            };
+            Action<Control> wheel = null;
+            wheel = c =>
+            {
+                c.MouseWheel += (s2, e2) => { scroll -= e2.Delta; scrollTo(); };
+                foreach (Control k in c.Controls) wheel(k);
+            };
+            wheel(body);
+            bool dragging = false; int dragY = 0, dragStart = 0;
+            body.MouseDown += (s2, e2) =>
+            {
+                if (e2.X < body.ClientSize.Width - SbWidth) return;
+                int max = Math.Max(0, content.Height - body.ClientSize.Height);
+                if (max <= 0) return;
+                int h = body.ClientSize.Height;
+                int thumb = Math.Max(36, (int)((double)h * h / content.Height));
+                int top = (int)((double)(h - thumb) * scroll / max);
+                if (e2.Y >= top && e2.Y <= top + thumb) { dragging = true; dragY = e2.Y; dragStart = scroll; }
+                else { scroll = (int)((double)(e2.Y - thumb / 2) * max / Math.Max(1, h - thumb)); scrollTo(); }
+            };
+            body.MouseMove += (s2, e2) =>
+            {
+                if (!dragging) return;
+                int max = Math.Max(0, content.Height - body.ClientSize.Height);
+                int h = body.ClientSize.Height;
+                int thumb = Math.Max(36, (int)((double)h * h / content.Height));
+                scroll = dragStart + (int)((double)(e2.Y - dragY) * max / Math.Max(1, h - thumb));
+                scrollTo();
+            };
+            body.MouseUp += (s2, e2) => { dragging = false; };
+            body.Resize += (s2, e2) => scrollTo();
+
+            // Tabbing to a button that is below the fold brings it into view.
+            Action<Control> focusScroll = null;
+            focusScroll = c =>
+            {
+                c.Enter += (s2, e2) =>
+                {
+                    try
+                    {
+                        var r = c.RectangleToScreen(c.ClientRectangle);
+                        var b2 = body.RectangleToScreen(body.ClientRectangle);
+                        if (r.Bottom > b2.Bottom) { scroll += r.Bottom - b2.Bottom + 8; scrollTo(); }
+                        else if (r.Top < b2.Top) { scroll -= b2.Top - r.Top + 8; scrollTo(); }
+                    }
+                    catch { }
+                };
+                foreach (Control k in c.Controls) focusScroll(k);
+            };
+            focusScroll(content);
 
             var status = L("", 18, 14, 470, Sub, Dim);
             var close = B("Close", 0, 8, 0); fit(close);
@@ -260,8 +332,8 @@ namespace BPlus.LiveMap.Setup
                 int w = Math.Min((int)Math.Ceiling(660 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(786 * sc), wa.Height - 40);
                 f.Size = new Size(w + (f.Width - f.ClientSize.Width), h + (f.Height - f.ClientSize.Height));
                 f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
-                body.AutoScrollMinSize = new Size(0, (int)Math.Ceiling(716 * sc));
-                corner.Left = body.Right - corner.Width; corner.Top = body.Bottom - corner.Height;
+                content.Height = (int)Math.Ceiling(716 * sc);
+                scrollTo();
                 place();
             };
             f.Load += (s, e) => sizeUp();
@@ -601,46 +673,48 @@ namespace BPlus.LiveMap.Setup
             DarkTitleBar(f);
             f.Shown += (s0, e0) => DarkChrome(f);
             var bar = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = Bar };
-            var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Bar };
+            var body = new Panel { Dock = DockStyle.Fill, AutoScroll = false, BackColor = Bar };
+            var content = new Panel { Left = 0, Top = 0, Width = 520, Height = 700, BackColor = Bar };
+            body.Controls.Add(content);
             f.Controls.Add(body); f.Controls.Add(bar); bar.BringToFront(); body.BringToFront();
             {
                 // One line that fits the dialog at 100 per cent, so it is not cut off at the right on any scale.
-                body.Controls.Add(L("A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
-                body.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
+                content.Controls.Add(L("A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
+                content.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
                 var cap = DarkBox(body, 350, 47, 90); cap.Text = kv.GetInt("capMb", 100).ToString();
-                body.Controls.Add(L("Map type", 18, 84, 320));
+                content.Controls.Add(L("Map type", 18, 84, 320));
                 var kind = new Picker(350, 81, 160, new[] { "satellite", "roadmap", "hybrid" }, kv.Get("kind", "satellite"), null);
-                body.Controls.Add(L("Text height for labels (metres)", 18, 118, 320));
+                content.Controls.Add(L("Text height for labels (metres)", 18, 118, 320));
                 var th = DarkBox(body, 350, 115, 90); th.Text = kv.Get("textHeight", "1");
                 var autoT = new CheckBox { Left = 18, Top = 148, Width = 500, Text = "Text height automatic from the drawing scale", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoText", 1) == 1 };
-                body.Controls.Add(L("Point file order", 18, 184, 320));
+                content.Controls.Add(L("Point file order", 18, 184, 320));
                 var ord = new Picker(350, 181, 120, new[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }, kv.Get("pointOrder", "PENZD"), null);
-                body.Controls.Add(L("Decimals in exports", 18, 218, 320));
+                content.Controls.Add(L("Decimals in exports", 18, 218, 320));
                 var dec = DarkBox(body, 350, 215, 70); dec.Text = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))).ToString();
-                body.Controls.Add(L("Language", 18, 252, 320));
+                content.Controls.Add(L("Language", 18, 252, 320));
                 var lang = new Picker(350, 249, 160, new[] { "auto", "ar", "en" }, kv.Get("language", "auto"), null);
                 var autoUpd = new CheckBox { Left = 18, Top = 284, Width = 500, Text = "Check for updates when AutoCAD starts (at most once a day)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoUpdate", 1) == 1 };
                 // the text fields bring their own frame, so only the others are added here
-                body.Controls.AddRange(new Control[] { kind, autoT, ord, lang, autoUpd });
+                content.Controls.AddRange(new Control[] { kind, autoT, ord, lang, autoUpd });
 
                 // The live map key, entered here as well as inside AutoCAD. It goes through the same KeyStore, so the tool reads
                 // exactly what is saved here; the box is masked, the key is never written to a log or shown again, and an empty
                 // box leaves a saved key alone.
-                body.Controls.Add(L("Live map key (Esri)", 18, 322, 300, Bold));
+                content.Controls.Add(L("Live map key (Esri)", 18, 322, 300, Bold));
                 var keyState = L("", 18, 348, 500, Sub, Dim);
-                body.Controls.Add(keyState);
+                content.Controls.Add(keyState);
                 var keyBox = DarkBox(body, 18, 372, 300, true);
                 var saveKey = B("Save key", 326, 370, 0, true, 30);
                 var delKey = B("Remove key", 18, 406, 0, false, 30);
                 var openKey = B("Get a key...", 128, 406, 0, false, 30);
-                body.Controls.AddRange(new Control[] { saveKey, delKey, openKey });
+                content.Controls.AddRange(new Control[] { saveKey, delKey, openKey });
                 var keyNote = L("", 18, 440, 500, Sub, Dim); keyNote.Height = 26;
                 var guide = L("1. Sign up free at location.arcgis.com, then in the portal: New item > Developer credentials > API key credentials.\n2. Choose Public application, tick both Basemaps privileges (Static basemap tiles and Basemap styles service), set the expiry to a year, and copy the key (Esri shows it once).\n3. Paste it above and press Save key.", 18, 470, 500, Sub, Dim);
                 guide.Height = 84;
                 var terms = new CheckBox { Left = 18, Top = 560, Width = 500, Height = 34, Text = "I accept the map terms: the imagery is for viewing only, I will not trace or digitize from it, and I keep the Esri credit line.", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("terms", 0) == 1 };
                 var flip = new CheckBox { Left = 18, Top = 600, Width = 500, Text = "Flip the image rows (only if a map ever looks upside down)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("flipRows", 1) == 1 };
-                body.Controls.AddRange(new Control[] { keyNote, guide, terms, flip });
-                body.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 640, 320));
+                content.Controls.AddRange(new Control[] { keyNote, guide, terms, flip });
+                content.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 640, 320));
                 var opac = DarkBox(body, 350, 640, 70); opac.Text = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))).ToString();
                 Action showKeyState = () =>
                 {
@@ -669,6 +743,71 @@ namespace BPlus.LiveMap.Setup
                     catch (Exception ex) { keyNote.Text = "Could not remove the key: " + ex.Message; }
                 };
                 openKey.Click += (s2, e2) => Open("https://location.arcgis.com/");
+                // the dialog scrolls with the same scrollbar the window uses
+                const int SbWidth2 = 12;
+                int sscroll = 0;
+                Action scrollTo2 = () =>
+                {
+                    int max = Math.Max(0, content.Height - body.ClientSize.Height);
+                    if (sscroll > max) sscroll = max;
+                    if (sscroll < 0) sscroll = 0;
+                    content.Top = -sscroll;
+                    body.Invalidate();
+                };
+                body.Paint += (s2, e2) =>
+                {
+                    int max = Math.Max(0, content.Height - body.ClientSize.Height);
+                    if (max <= 0) return;
+                    int h = body.ClientSize.Height, w = body.ClientSize.Width;
+                    int thumb = Math.Max(36, (int)((double)h * h / content.Height));
+                    int top = (int)((double)(h - thumb) * sscroll / max);
+                    using (var track = new SolidBrush(Color.FromArgb(18, 22, 28))) e2.Graphics.FillRectangle(track, w - SbWidth2, 0, SbWidth2, h);
+                    using (var th = new SolidBrush(Color.FromArgb(96, 112, 130))) e2.Graphics.FillRectangle(th, w - SbWidth2 + 3, top + 2, SbWidth2 - 6, thumb - 4);
+                };
+                Action<Control> wheel2 = null;
+                wheel2 = c => { c.MouseWheel += (s2, e2) => { sscroll -= e2.Delta; scrollTo2(); }; foreach (Control k in c.Controls) wheel2(k); };
+                wheel2(body);
+                bool drag2 = false; int dragY2 = 0, dragStart2 = 0;
+                body.MouseDown += (s2, e2) =>
+                {
+                    if (e2.X < body.ClientSize.Width - SbWidth2) return;
+                    int max = Math.Max(0, content.Height - body.ClientSize.Height);
+                    if (max <= 0) return;
+                    int h = body.ClientSize.Height;
+                    int thumb = Math.Max(36, (int)((double)h * h / content.Height));
+                    int top = (int)((double)(h - thumb) * sscroll / max);
+                    if (e2.Y >= top && e2.Y <= top + thumb) { drag2 = true; dragY2 = e2.Y; dragStart2 = sscroll; }
+                    else { sscroll = (int)((double)(e2.Y - thumb / 2) * max / Math.Max(1, h - thumb)); scrollTo2(); }
+                };
+                body.MouseMove += (s2, e2) =>
+                {
+                    if (!drag2) return;
+                    int max = Math.Max(0, content.Height - body.ClientSize.Height);
+                    int h = body.ClientSize.Height;
+                    int thumb = Math.Max(36, (int)((double)h * h / content.Height));
+                    sscroll = dragStart2 + (int)((double)(e2.Y - dragY2) * max / Math.Max(1, h - thumb));
+                    scrollTo2();
+                };
+                body.MouseUp += (s2, e2) => { drag2 = false; };
+                body.Resize += (s2, e2) => scrollTo2();
+                Action<Control> focusScroll2 = null;
+                focusScroll2 = c =>
+                {
+                    c.Enter += (s2, e2) =>
+                    {
+                        try
+                        {
+                            var r = c.RectangleToScreen(c.ClientRectangle);
+                            var b2 = body.RectangleToScreen(body.ClientRectangle);
+                            if (r.Bottom > b2.Bottom) { sscroll += r.Bottom - b2.Bottom + 8; scrollTo2(); }
+                            else if (r.Top < b2.Top) { sscroll -= b2.Top - r.Top + 8; scrollTo2(); }
+                        }
+                        catch { }
+                    };
+                    foreach (Control k in c.Controls) focusScroll2(k);
+                };
+                focusScroll2(content);
+
                 var ok = B("Save", 18, 8, 110, true); var cancel = B("Cancel", 138, 8, 110);
                 body.Controls.AddRange(new Control[] { ok, cancel });
                 ok.Click += (s, e) =>
@@ -706,8 +845,9 @@ namespace BPlus.LiveMap.Setup
                     ApplyFonts(f, fonts, fontK);
                     int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(740 * sc), wa.Height - 40);
                     f.ClientSize = new Size(w, h);
-                    // the body scrolls down only; the Save and Cancel bar is always in view
-                    body.AutoScrollMinSize = new Size(0, (int)Math.Ceiling(680 * sc));
+                    // the body scrolls down only with our own scrollbar; the Save and Cancel bar is always in view
+                    content.Height = (int)Math.Ceiling(700 * sc);
+                    scrollTo2();
                     f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
                 };
                 f.Load += (s0, e0) => sizeUp();
