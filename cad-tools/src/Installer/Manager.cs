@@ -123,7 +123,15 @@ namespace BPlus.LiveMap.Setup
             state.Controls.AddRange(new Control[] { found, addedLbl, hint, addBtn, updBtn, setBtn, answer });
             body.Controls.Add(state);
 
-            Action<Button> fit = b => { b.Width = Math.Max(90, TextRenderer.MeasureText(b.Text, b.Font).Width + 34); };
+            Action<Button> fit = b =>
+            {
+                var size = TextRenderer.MeasureText(b.Text, b.Font);
+                b.Width = Math.Max(90, size.Width + 34);
+                // Windows draws the text bigger than the design numbers expect on a scaled screen; the button grows with it, so the
+                // text can never sit against the top edge or be cut at the bottom.
+                b.Height = Math.Max(b.Height, size.Height + 12);
+                b.TextAlign = ContentAlignment.MiddleCenter;
+            };
             fit(addBtn); fit(updBtn); fit(setBtn);
             updBtn.Left = addBtn.Right + 12; setBtn.Left = updBtn.Right + 12;
 
@@ -156,29 +164,35 @@ namespace BPlus.LiveMap.Setup
             var tools = ReadTools();
             var hiddenNow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try { foreach (var c in (new KvFile(SettingsPath).Get("hiddenTools", "") ?? "").Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)) hiddenNow.Add(c.Trim()); } catch { }
-            foreach (var t in tools)
+            // Settings, Check updates and About are always in the ribbon, so they are not offered here at all.
+            var listed = new List<string[]>();
+            foreach (var t in tools) if (!AlwaysOn.Has(t[1])) listed.Add(t);
+            tools = listed;
+            list.BeginUpdate();
+            try
             {
-                // Settings, Check updates and About stay in the ribbon, so they are listed ticked and cannot be unticked.
-                bool locked = AlwaysOn.Has(t[1]);
-                int i = list.Items.Add(locked ? t[2] + "   (always on)" : t[2]);
-                list.SetItemChecked(i, locked || !hiddenNow.Contains(t[1]));
+                foreach (var t in tools)
+                {
+                    int i = list.Items.Add(t[2]);
+                    list.SetItemChecked(i, !hiddenNow.Contains(t[1]));
+                }
             }
+            finally { list.EndUpdate(); }
             var emptyNote = L("Start AutoCAD or Civil 3D once, then open this window again to see the tool list.", 20, 66, 580, Sub, Dim);
             emptyNote.Height = 40;
             if (tools.Count == 0) list.Visible = false; else emptyNote.Visible = false;
-            list.ItemCheck += (s2, e2) =>
+            // The list paints itself, so a tick or a scroll does not redraw the whole card behind it.
+            try
             {
-                if (e2.Index < 0 || e2.Index >= tools.Count) return;
-                if (AlwaysOn.Has(tools[e2.Index][1]) && e2.NewValue == CheckState.Unchecked)
-                {
-                    e2.NewValue = CheckState.Checked;   // always in the ribbon, so it cannot be taken off
-                    detail.Text = tools[e2.Index][0] + "   -   always in the ribbon, so it cannot be taken off";
-                }
-            };
+                typeof(Control).GetMethod("SetStyle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .Invoke(list, new object[] { ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true });
+            }
+            catch { }
             list.SelectedIndexChanged += (s2, e2) =>
             {
                 int i = list.SelectedIndex;
-                detail.Text = (i >= 0 && i < tools.Count) ? tools[i][0] + "   -   " + tools[i][3] : "";
+                string want = (i >= 0 && i < tools.Count) ? tools[i][0] + "   -   " + tools[i][3] : "";
+                if (detail.Text != want) detail.Text = want;   // only when it changes, so a scroll costs nothing
             };
             if (list.Items.Count > 0) list.SelectedIndex = 0;
             var saveTools = B("Save the tool list", 18, 264, 0, true, 30); fit(saveTools);
