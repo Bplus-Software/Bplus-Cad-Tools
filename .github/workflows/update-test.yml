@@ -1,0 +1,91 @@
+name: update-test
+
+# Tests the update the way his machine does it: the published 0.4.75 is installed, its window outside AutoCAD is
+# opened, and the new setup is then run over it. Checks that the installed version really changes, that the open
+# window is closed instead of being left behind as a second one, and that a second launch does not open a second
+# window. It builds an installer for the test and publishes nothing.
+on:
+  push:
+    branches: [ui-preview]
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build the new setup from this source
+        shell: pwsh
+        run: |
+          cd cad-tools
+          dotnet build src/Plugin -c Release -v m
+          New-Item -ItemType Directory -Force -Path out/BPlusCadTools.bundle/Contents/net48 | Out-Null
+          New-Item -ItemType Directory -Force -Path out/BPlusCadTools.bundle/Contents/net8 | Out-Null
+          Copy-Item bundle/PackageContents.xml out/BPlusCadTools.bundle/
+          Copy-Item src/Plugin/bin/Release/net48/BPlus.CadTools.dll out/BPlusCadTools.bundle/Contents/net48/
+          Copy-Item src/Plugin/bin/Release/net8.0-windows/BPlus.CadTools.dll out/BPlusCadTools.bundle/Contents/net8/
+          Copy-Item src/Plugin/bin/Release/net8.0-windows/System.Security.Cryptography.ProtectedData.dll out/BPlusCadTools.bundle/Contents/net8/ -ErrorAction SilentlyContinue
+          Compress-Archive -Path out/BPlusCadTools.bundle/* -DestinationPath out/bundle.zip -Force
+          dotnet build src/Installer -c Release -v m -p:BundleZip="$PWD/out/bundle.zip"
+          Copy-Item src/Installer/bin/Release/net48/BPlusCadTools-Setup.exe out/
+          Get-Item out/BPlusCadTools-Setup.exe | Format-List Name,Length
+      - name: Install the published 0.4.75, open its window, then update over it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $mgr  = Join-Path $env:LOCALAPPDATA 'BPlus\CadTools\BPlusCadTools.exe'
+          $bun  = Join-Path $env:APPDATA 'Autodesk\ApplicationPlugins\BPlusCadTools.bundle\PackageContents.xml'
+          $log  = Join-Path $env:APPDATA 'BPlus\LiveMap\install-log.txt'
+
+          $old = Join-Path $env:TEMP 'cad-0.4.75-setup.exe'
+          Invoke-WebRequest -Uri 'https://github.com/Bplus-Software/Bplus-Cad-Tools/releases/download/cadtools-v0.4.75/BPlusCadTools-Setup.exe' -OutFile $old
+          Start-Process -FilePath $old -ArgumentList '/S','/CONFIRMED' -Wait
+          Start-Sleep 2
+          $before = (Get-Item $mgr).VersionInfo.ProductVersion
+          Write-Host "MANAGER BEFORE: $before"
+          Write-Host "BUNDLE BEFORE: $((Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique)"
+
+          # the window outside AutoCAD, opened as he opens it
+          $p = Start-Process -FilePath $mgr -PassThru
+          Start-Sleep 5
+          Write-Host "WINDOWS BEFORE UPDATE: $((Get-Process BPlusCadTools -ErrorAction SilentlyContinue).Count)"
+
+          # the update, run the same way the tool runs it (silent here so the job does not wait on a dialog)
+          Start-Process -FilePath 'cad-tools/out/BPlusCadTools-Setup.exe' -ArgumentList '/S','/CONFIRMED' -Wait
+          Start-Sleep 6
+          $after = (Get-Item $mgr).VersionInfo.ProductVersion
+          Write-Host "MANAGER AFTER: $after"
+          Write-Host "BUNDLE AFTER: $((Select-String -Path $bun -Pattern '0\.4\.\d\d' -AllMatches).Matches.Value | Select-Object -Unique)"
+          $left = @(Get-Process BPlusCadTools -ErrorAction SilentlyContinue)
+          Write-Host "WINDOWS AFTER UPDATE: $($left.Count)"
+
+          # a second launch must not open a second window
+          Start-Process -FilePath $mgr | Out-Null
+          Start-Sleep 5
+          Start-Process -FilePath $mgr | Out-Null
+          Start-Sleep 5
+          $n = @(Get-Process BPlusCadTools -ErrorAction SilentlyContinue).Count
+          Write-Host "WINDOWS AFTER TWO MORE LAUNCHES: $n"
+
+          Get-Content $log | Write-Host
+
+          $problems = @()
+          if ($before -ne '0.4.75') { $problems += "the 0.4.75 install did not put 0.4.75 in place ($before)" }
+          if ($after -eq $before) { $problems += "the update left the old version in place ($after)" }
+          if ($left.Count -gt 1) { $problems += "the update left $($left.Count) windows open" }
+          if ($n -ne 1) { $problems += "two launches gave $n windows" }
+          Get-Process BPlusCadTools -ErrorAction SilentlyContinue | Stop-Process -Force
+          if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Host "PROBLEM: $_" }; exit 1 }
+          Write-Host 'UPDATE TEST PASSED'
+      - name: Keep the install log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-test-log
+          path: |
+            ${{ env.APPDATA }}\BPlus\LiveMap\install-log.txt
+          if-no-files-found: warn
