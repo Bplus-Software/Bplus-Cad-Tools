@@ -554,16 +554,16 @@ namespace BPlus.LiveMap.Setup
                 // One line that fits the dialog at 100 per cent, so it is not cut off at the right on any scale.
                 body.Controls.Add(L("A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
                 body.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
-                var cap = DarkBox(f, 350, 47, 90); cap.Text = kv.GetInt("capMb", 100).ToString();
+                var cap = DarkBox(body, 350, 47, 90); cap.Text = kv.GetInt("capMb", 100).ToString();
                 body.Controls.Add(L("Map type", 18, 84, 320));
                 var kind = Combo(350, 81, 160, new object[] { "satellite", "roadmap", "hybrid" }, kv.Get("kind", "satellite"));
                 body.Controls.Add(L("Text height for labels (metres)", 18, 118, 320));
-                var th = DarkBox(f, 350, 115, 90); th.Text = kv.Get("textHeight", "1");
+                var th = DarkBox(body, 350, 115, 90); th.Text = kv.Get("textHeight", "1");
                 var autoT = new CheckBox { Left = 18, Top = 148, Width = 500, Text = "Text height automatic from the drawing scale", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoText", 1) == 1 };
                 body.Controls.Add(L("Point file order", 18, 184, 320));
                 var ord = Combo(350, 181, 120, new object[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }, kv.Get("pointOrder", "PENZD"));
                 body.Controls.Add(L("Decimals in exports", 18, 218, 320));
-                var dec = DarkBox(f, 350, 215, 70); dec.Text = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))).ToString();
+                var dec = DarkBox(body, 350, 215, 70); dec.Text = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))).ToString();
                 body.Controls.Add(L("Language", 18, 252, 320));
                 var lang = Combo(350, 249, 160, new object[] { "auto", "ar", "en" }, kv.Get("language", "auto"));
                 var autoUpd = new CheckBox { Left = 18, Top = 284, Width = 500, Text = "Check for updates when AutoCAD starts (at most once a day)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoUpdate", 1) == 1 };
@@ -575,7 +575,7 @@ namespace BPlus.LiveMap.Setup
                 body.Controls.Add(L("Live map key (Esri)", 18, 322, 300, Bold));
                 var keyState = L("", 18, 348, 500, Sub, Dim);
                 body.Controls.Add(keyState);
-                var keyBox = DarkBox(f, 18, 372, 300, true);
+                var keyBox = DarkBox(body, 18, 372, 300, true);
                 var saveKey = B("Save key", 326, 370, 0, true, 30);
                 var delKey = B("Remove key", 18, 406, 0, false, 30);
                 var openKey = B("Get a key...", 128, 406, 0, false, 30);
@@ -587,7 +587,7 @@ namespace BPlus.LiveMap.Setup
                 var flip = new CheckBox { Left = 18, Top = 600, Width = 500, Text = "Flip the image rows (only if a map ever looks upside down)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("flipRows", 1) == 1 };
                 body.Controls.AddRange(new Control[] { keyNote, guide, terms, flip });
                 body.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 640, 320));
-                var opac = DarkBox(f, 350, 640, 70); opac.Text = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))).ToString();
+                var opac = DarkBox(body, 350, 640, 70); opac.Text = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))).ToString();
                 body.Controls.Add(opac);
                 Action showKeyState = () =>
                 {
