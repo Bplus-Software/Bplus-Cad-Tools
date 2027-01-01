@@ -119,9 +119,9 @@ namespace BPlus.LiveMap.Setup
                         // The body panel is what scrolls, not the form: scrolling the form did nothing and the picture looked unscrolled.
                         if (c.Scroll)
                         {
-                            Control sc2 = null;
+                            Panel sc2 = null;
                             Action<Control> findScroll = null;
-                            findScroll = cc => { foreach (Control k in cc.Controls) { if (sc2 == null && k is Panel && k.AutoScroll) sc2 = k; findScroll(k); } };
+                            findScroll = cc => { foreach (Control k in cc.Controls) { var pn = k as Panel; if (sc2 == null && pn != null && pn.AutoScroll) sc2 = pn; findScroll(k); } };
                             findScroll(f);
                             if (sc2 != null) { sc2.AutoScrollPosition = new Point(0, 4000); }
                             else Console.WriteLine("no scrolling body found for " + c.Name);
