@@ -78,8 +78,9 @@ jobs:
             Start-Sleep 3
             Write-Host "INSTALLED $ver -> icon $(IconTarget) ($(VerOf (IconTarget))) bundle $(Bundle)"
           }
-          function RunSetup($args2) {
-            $p = if ($args2) { Start-Process -FilePath $newSetup -ArgumentList $args2 -PassThru } else { Start-Process -FilePath $newSetup -PassThru }
+          function RunSetup([string]$extra) {
+            if ($extra) { $p = Start-Process -FilePath $newSetup -ArgumentList $extra -PassThru }
+            else { $p = Start-Process -FilePath $newSetup -PassThru }
             Start-Sleep 3
             return $p
           }
