@@ -101,7 +101,10 @@ namespace BPlus.LiveMap.Setup
 
             var bar = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = Bar };
             var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Bar };
-            f.Controls.Add(body); f.Controls.Add(bar); bar.BringToFront(); body.BringToFront();
+            // Windows paints the little square where the scrollbar meets the bottom edge in its own grey; this sits over it.
+            var corner = new Panel { Width = 20, Height = 20, BackColor = Bar };
+            f.Controls.Add(body); f.Controls.Add(bar); f.Controls.Add(corner);
+            bar.BringToFront(); body.BringToFront(); corner.BringToFront();
 
             // header
             var logo = new PictureBox { Left = 24, Top = 24, Width = 52, Height = 52, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent };
@@ -258,6 +261,7 @@ namespace BPlus.LiveMap.Setup
                 f.Size = new Size(w + (f.Width - f.ClientSize.Width), h + (f.Height - f.ClientSize.Height));
                 f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
                 body.AutoScrollMinSize = new Size(0, (int)Math.Ceiling(716 * sc));
+                corner.Left = body.Right - corner.Width; corner.Top = body.Bottom - corner.Height;
                 place();
             };
             f.Load += (s, e) => sizeUp();
