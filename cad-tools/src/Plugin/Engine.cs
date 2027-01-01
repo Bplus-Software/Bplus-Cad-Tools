@@ -789,7 +789,7 @@ namespace BPlus.LiveMap
                     if (MapImages.OrderWasRepaired) { MapImages.OrderWasRepaired = false; Say(Ar.T("AutoCAD's draw order sorting was off in this drawing, which is why the map covered your work. It is on now, so the picture stays behind everything you draw."), true); }
                     Ribbon.SyncUsage();
                     if (droppedFrom > plan.Zoom) Say(Ar.T("Esri has no pictures at zoom ") + droppedFrom + Ar.T(" here, so the map is drawn at zoom ") + plan.Zoom + Ar.T("."), true);
-                    if (!_unitNoteShown && !string.IsNullOrEmpty(DrawingCs.UnitNote)) { _unitNoteShown = true; Say(Ar.T("Check the drawing units: ") + DrawingCs.UnitNote, true); }
+                    if (!_unitNoteShown && !string.IsNullOrEmpty(DrawingCs.UnitNote)) { _unitNoteShown = true; Say(Ar.T("The drawing's coordinate system: ") + DrawingCs.UnitNote, true); }
                     if (!_imageNotice) { _imageNotice = true; Say(Ar.T("The map is drawn behind the drawing as an image on layer BPLUS_LIVEMAP and saved with the drawing, in a folder called BPLUS_MAP next to it: it does not plot, and it is removed when the map is turned off."), true); }
                     if (idoc != null) { try { idoc.Editor.Regen(); } catch { } idoc.Editor.UpdateScreen(); }
                     return;

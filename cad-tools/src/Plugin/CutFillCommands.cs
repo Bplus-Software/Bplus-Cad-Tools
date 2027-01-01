@@ -59,17 +59,13 @@ namespace BPlus.LiveMap
             return new Elev { Z = s.Z, HasBounds = true, MinX = s.MinX, MinY = s.MinY, MaxX = s.MaxX, MaxY = s.MaxY, Note = name + ": " + pts.Count + " point(s), " + tris.Count + " triangle(s). Long thin triangles at the edge of a point cloud can create false slopes." };
         }
 
-        // Existing quantity engines assume metric XYZ. Do not infer geometry units from INSUNITS.
+        static bool _metresSaid;
+        /// <summary>Quantities are computed in metres. By his decision every drawing value is a metre whatever the drawing's unit
+        /// setting says, so there is nothing to ask and nothing to convert; the command line says it once.</summary>
         static bool ConfirmMetricQuantities(Document doc)
         {
-            // The drawing's unit setting is not proof of what its numbers mean: a drawing set to feet can hold metre values.
-            // What counts is the unit the coordinates really are in, decided once and used by the map and by every tool.
-            if (Math.Abs(DrawingCs.LengthToMetre(doc.Database) - 1.0) > 1e-9)
-            {
-                System.Windows.Forms.MessageBox.Show(Ar.T("This tool needs a drawing verified in meters. The current drawing setting is not meters. No quantity was calculated."), Ar.T("B+ CAD Tools"));
-                return false;
-            }
-            return System.Windows.Forms.MessageBox.Show(Ar.T("Continue only if a known survey distance and the elevations confirm that the drawing geometry is in meters. Unit labels alone are not enough."), Ar.T("B+ CAD Tools"), System.Windows.Forms.MessageBoxButtons.OKCancel, System.Windows.Forms.MessageBoxIcon.Warning, System.Windows.Forms.MessageBoxDefaultButton.Button2) == System.Windows.Forms.DialogResult.OK;
+            if (!_metresSaid) { _metresSaid = true; try { doc.Editor.WriteMessage("\n[B+] " + Ar.T("Volumes and areas are computed in metres.") + "\n"); } catch { } }
+            return true;
         }
 
         [CommandMethod("BPCUTFILL", CommandFlags.UsePickSet)]

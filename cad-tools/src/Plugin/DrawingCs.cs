@@ -36,64 +36,32 @@ namespace BPlus.LiveMap
 
     sealed class PickedProvider : CsProvider
     {
-        readonly CoordSys _cs; readonly double _declared; readonly Database _db;
+        readonly CoordSys _cs; readonly Database _db;
         static readonly Dictionary<Database, double> _cache = new Dictionary<Database, double>();
-        /// <summary>A sentence for the user when the drawing's unit setting and its coordinates disagree, or null.</summary>
+
+        /// <summary>A sentence for the user when something about the drawing's system is worth saying, or null.</summary>
         public static string Note;
 
         public PickedProvider(Database db, CoordSys cs, double declaredUnitToMetre)
         {
             _db = db; _cs = cs;
-            _declared = declaredUnitToMetre > 0 ? declaredUnitToMetre : 1.0;
             _cs.UnitToMetre = 1.0;
             Source = "coordinate system saved in this drawing"; Description = "EPSG:" + cs.Epsg + " " + cs.Name;
         }
 
-        /// <summary>Metres per drawing unit, decided once for this drawing and used in both directions.
-        ///
-        /// The drawing's unit setting is not proof of what its numbers mean: this drawing is named "before-meters" and says
-        /// feet, while its coordinates are metres. Reading metres as feet multiplies them by 0.3048 and moves the site about
-        /// 1,600 km, which is how a Jeddah site ended up in the Ethiopian highlands. So a UTM easting between 100 km and
-        /// 900 km with a northing under 10,000 km is taken as metres, which is the only range a UTM easting can be in; numbers
-        /// outside that range really are in the drawing's own units and are converted with them. Every other projected metric
-        /// system keeps the drawing's own unit, because its numbers have no such fixed range.</summary>
-        double Factor(double x, double y)
-        {
-            lock (_cache)
-            {
-                double f;
-                if (_cache.TryGetValue(_db, out f)) return f;
-                f = _declared;
-                if (Math.Abs(_declared - 1.0) > 1e-9 && _cs.IsProjectedMetric &&
-                    _cs.Name.IndexOf("UTM", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    f = Core.MapUnits.ForUtm(x, y, _declared);
-                }
-                _cache[_db] = f;
-                if (Math.Abs(f - _declared) > 1e-9)
-                    Note = "This drawing's unit setting says " + _declared.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)
-                        + " m per unit, but its coordinates are metres, so they are used as metres. Check the drawing units with BPUNITS.";
-                Log.Write("Map units: the drawing says " + _declared.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)
-                    + " m per unit; coordinates are read with " + f.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) + " m per unit.");
-                return f;
-            }
-        }
-
+        /// <summary>Everything is metres. The drawing's numbers are grid metres and nothing is converted, by his decision:
+        /// there is no unit heuristic left, so no drawing can be moved by a unit guess, and every tool reports metres.</summary>
+        void Metres() { lock (_cache) { _cache[_db] = 1.0; _cs.UnitToMetre = 1.0; } }
 
         public override void ToLonLat(double x, double y, out double lon, out double lat)
         {
-            double f = Factor(x, y);
-            lock (_cache) { _cs.UnitToMetre = f; }
+            Metres();
             _cs.ToLonLat(x, y, out lon, out lat);
         }
 
         public override void FromLonLat(double lon, double lat, out double x, out double y)
         {
-            // The first direction asked decides the factor, so a map drawn from longitudes lands on the same numbers.
-            lock (_cache) { _cs.UnitToMetre = 1.0; }
-            double x1, y1; _cs.FromLonLat(lon, lat, out x1, out y1);
-            double f = Factor(x1, y1);
-            lock (_cache) { _cs.UnitToMetre = f; }
+            Metres();
             _cs.FromLonLat(lon, lat, out x, out y);
         }
     }
@@ -122,30 +90,13 @@ namespace BPlus.LiveMap
         /// <summary>A sentence for the user when the drawing's unit setting and its coordinates disagree, or null.</summary>
         public static string UnitNote { get { return PickedProvider.Note; } }
 
-        /// <summary>Metres per drawing unit for lengths, areas and levels, decided the same way as the map. A metric grid whose
-        /// numbers are metres is read as metres even when the drawing's unit setting says feet, so a length the tools report is
-        /// the length that is really on the ground, and every tool agrees with the map and with the others.</summary>
-        public static double LengthToMetre(Database db)
-        {
-            double declared = UnitToMetre(db);
-            try
-            {
-                if (Math.Abs(declared - 1.0) < 1e-9) return declared;
-                double x, y;
-                if (!SamplePoint(db, out x, out y)) return declared;
-                var cs = CoordSys.FromEpsg(LoadEpsg(db));
-                if (cs != null && cs.IsProjectedMetric && cs.Name.IndexOf("UTM", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    double f = Core.MapUnits.ForUtm(x, y, declared);
-                    if (Math.Abs(f - declared) > 1e-9)
-                        PickedProvider.Note = "This drawing's unit setting says " + declared.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)
-                            + " m per unit, but its coordinates are metres, so lengths and areas are reported in metres. Check the drawing units with BPUNITS.";
-                    return f;
-                }
-                return declared;
-            }
-            catch { return declared; }
-        }
+        /// <summary>Metres per drawing unit, for every length, area, level and coordinate the tools report: one metre.
+        ///
+        /// By his decision the whole tool works in metres: the drawing's numbers are metres and everything it prints is
+        /// metres, whatever the drawing's unit setting says. The setting is not read here and nothing is converted, so a
+        /// drawing set to feet with metre values gives the same answers as one set to metres, and no tool can disagree with
+        /// another. Nothing is scaled or moved: this only decides how numbers are read and reported.</summary>
+        public static double LengthToMetre(Database db) { return 1.0; }
 
         static bool SamplePoint(Database db, out double x, out double y)
         {
@@ -161,11 +112,8 @@ namespace BPlus.LiveMap
             return false;
         }
 
-        public static double UnitToMetre(Database db)
-        {
-            double factor = UnitsMath.ToMeters((int)db.Insunits);
-            return factor > 0 ? factor : 1.0; // Keep treating undefined drawing units as metres.
-        }
+        /// <summary>Metres per drawing unit for the callers that ask by this older name: one metre, by the same decision.</summary>
+        public static double UnitToMetre(Database db) { return LengthToMetre(db); }
 
         /// <summary>Returns a provider, or null when the drawing has no usable coordinate system (the picker is then shown).</summary>
         public static CsProvider Get(Database db)
@@ -178,9 +126,9 @@ namespace BPlus.LiveMap
                 if (theirs > 0 && mine > 0 && theirs != mine)
                 {
                     var a = CoordSys.FromEpsg(mine); var b = CoordSys.FromEpsg(theirs);
-                    PickedProvider.Note = "The drawing is set to " + (b != null ? "EPSG:" + b.Epsg + " " + b.Name : "EPSG:" + theirs)
-                        + " and the B+ choice was " + (a != null ? "EPSG:" + a.Epsg + " " + a.Name : "EPSG:" + mine)
-                        + ". The drawing's own system is used and saved as the B+ choice, so they stay in step. Change it with the Coordinate system button if the drawing's setting is the wrong one.";
+                    PickedProvider.Note = Ar.T("The drawing is set to ") + (b != null ? "EPSG:" + b.Epsg + " " + b.Name : "EPSG:" + theirs)
+                        + Ar.T(" and the B+ choice was ") + (a != null ? "EPSG:" + a.Epsg + " " + a.Name : "EPSG:" + mine)
+                        + Ar.T(". The drawing's own system is used and saved as the B+ choice, so they stay in step. Change it with the Coordinate system button if the drawing's setting is the wrong one.");
                     try { SaveEpsg(db, theirs); } catch (Exception e) { Log.Write("Saving the drawing's system: " + e.Message); }
                 }
                 else if (theirs > 0 && mine == 0) { try { SaveEpsg(db, theirs); } catch { } }
@@ -198,6 +146,21 @@ namespace BPlus.LiveMap
                     {
                         var g = (GeoLocationData)tr.GetObject(gid, OpenMode.ForRead);
                         string cs = ""; try { cs = g.CoordinateSystem ?? ""; } catch { }
+                        // The geographic record carries its own unit. His decision is that the drawing's numbers are metres, so a
+                        // record declaring another unit would place the map by that other unit and put it in the wrong place: the
+                        // tool then uses the same system through its own metres transform instead, and says why once.
+                        bool recordMetres = true; try { recordMetres = g.HorizontalUnits == UnitsValue.Meters; } catch { }
+                        if (!recordMetres)
+                        {
+                            var own = CoordSys.FromEpsg(Core.AutodeskCs.ToEpsg(cs));
+                            if (own != null)
+                            {
+                                tr.Commit();
+                                PickedProvider.Note = Ar.T("The drawing's geographic record is set to a unit other than metres. The map uses the drawing's own coordinate system, in metres, which is what B+ CAD Tools works in.");
+                                return new PickedProvider(db, own, 1.0);
+                            }
+                            Log.Write("Geographic record declares a unit other than metres and its coordinate system is not known to this tool: " + cs);
+                        }
                         // Check which axis order the inverse transform wants by round-tripping the reference point.
                         var probe = g.DesignPoint;
                         var ll = g.TransformToLonLatAlt(probe.X, probe.Y, 0);
@@ -228,13 +191,13 @@ namespace BPlus.LiveMap
             try
             {
                 object v = AcApp.GetSystemVariable("CGEOCS");
-                string code = v as string; if (code != null) { int e2 = Core.AutodeskCs.ToEpsg(code); if (e2 > 0) { epsg = e2; PickedProvider.Note = "Coordinate system read from the drawing (CGEOCS " + code.Trim() + ")."; } }
+                string code = v as string; if (code != null) { int e2 = Core.AutodeskCs.ToEpsg(code); if (e2 > 0) { epsg = e2; PickedProvider.Note = Ar.T("Coordinate system read from the drawing: ") + code.Trim(); } }
             }
             catch (Exception e) { Log.Write("CGEOCS: " + e.Message); }
             if (epsg == 0)
             {
                 string zone = CivilZone();
-                if (!string.IsNullOrEmpty(zone)) { int e3 = Core.AutodeskCs.ToEpsg(zone); if (e3 > 0) { epsg = e3; PickedProvider.Note = "Coordinate system read from the Civil 3D drawing settings (" + zone.Trim() + ")."; } }
+                if (!string.IsNullOrEmpty(zone)) { int e3 = Core.AutodeskCs.ToEpsg(zone); if (e3 > 0) { epsg = e3; PickedProvider.Note = Ar.T("Coordinate system read from the Civil 3D drawing settings: ") + zone.Trim(); } }
             }
             return epsg;
         }

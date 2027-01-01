@@ -1361,6 +1361,12 @@ namespace BPlus.LiveMap
             ["), so AutoCAD was left open, nothing was closed and nothing was lost.\n\nIt is saved at "] = ") فسيبنا أوتوكاد مفتوح، وما اتقفلش حاجة وما ضاعش حاجة.\n\nمحفوظ في ",
             ["\n\nRun it yourself when convenient, or try Check for updates again."] = "\n\nشغّله بنفسك لما يبقى مناسب، أو جرّب «Check updates» تاني.",
             [". Panning and zooming cost nothing; only a draw downloads.\nUpdate: the installer is downloaded, its SHA-256 is checked, and you confirm before it runs."] = " . التحريك والتقريب ما بيكلفوش حاجة؛ الرسم بس هو اللي بينزّل.\nالتحديث: المثبّت بيتنزّل، ويُتحقق من SHA-256، وأنت اللي توافق قبل ما يشتغل.",
+            ["The drawing is set to "] = "الرسم مضبوط على ",[" and the B+ choice was "] = " والاختيار في B+ كان ",
+            [". The drawing's own system is used and saved as the B+ choice, so they stay in step. Change it with the Coordinate system button if the drawing's setting is the wrong one."] = ". نظام الرسم نفسه هو المستخدم ويُحفظ كاختيار B+ فيبقيان متطابقين. غيّره بزر نظام الإحداثيات إذا كان ضبط الرسم خطأً.",
+            ["Coordinate system read from the drawing: "] = "نظام الإحداثيات مقروء من الرسم: ",["Coordinate system read from the Civil 3D drawing settings: "] = "نظام الإحداثيات مقروء من إعدادات رسم Civil 3D: ",
+            ["The drawing's coordinate system: "] = "نظام إحداثيات الرسم: ",["Volumes and areas are computed in metres."] = "الحجوم والمساحات تُحسب بالمتر.",
+            ["The drawing's geographic record is set to a unit other than metres. The map uses the drawing's own coordinate system, in metres, which is what B+ CAD Tools works in."] = "سجل الإحداثيات الجغرافية في الرسم مضبوط على وحدة غير المتر. الخريطة تستخدم نظام إحداثيات الرسم نفسه بالمتر، وهو ما يعمل به B+ CAD Tools.",
+
         };
 
         /// <summary>Arabic for an English UI string. Keeps a leading line break and the [B+] tag of command-line messages.</summary>

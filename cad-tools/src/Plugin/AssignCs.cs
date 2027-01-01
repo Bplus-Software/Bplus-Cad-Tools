@@ -232,7 +232,9 @@ namespace BPlus.LiveMap
                 using (doc.LockDocument())
                 {
                     double cx = 0, cy = 0; try { var a = db.Extmin; var b = db.Extmax; if (b.X > a.X && Math.Abs(b.X) < 1e9) { cx = (a.X + b.X) / 2; cy = (a.Y + b.Y) / 2; } } catch { }
-                    var units = UnitsValue.Meters; try { if (db.Insunits != UnitsValue.Undefined) units = db.Insunits; } catch { }
+                    // His decision: the drawing's numbers are metres whatever the drawing's unit setting says, so the geographic
+                    // record must be told metres as well. Telling it feet is what put the map in the wrong place before.
+                    var units = UnitsValue.Meters;
                     phase = "look up geographic data";
                     ObjectId geoId; string geoState;
                     if (!GeoAccess.TryGet(db, out geoId, out geoState) || geoState == "unreadable")
@@ -322,10 +324,10 @@ namespace BPlus.LiveMap
             List<Cand> cands = new List<Cand>(); string cproblem = null; if (lib == null && problem == null) cands = Candidates(chosen, out cproblem).Where(c => c.Epsg == chosen.Epsg).ToList();
             int dy = cands.Count > 0 ? 44 : 0; Cand picked = null;
             string libText = lib != null ? lib.ID + "  " + SafeDesc(lib) : (problem != null ? "the Autodesk library could not be read (" + problem + ")" : "not in the Autodesk library of this AutoCAD");
-            string note = lib != null ? "Setting it does not move or change any object. The drawing's coordinates are declared to be this system's grid coordinates. Your drawing unit is " + doc.Database.Insunits + "." : "This system is not in your Autodesk library, so it cannot be set on the drawing. B+ tools still use it." + (cands.Count > 0 ? " Pick an Autodesk library entry with the same EPSG code, or use Civil 3D Drawing Settings. To send me the library list, run BPLIBDUMP." : " To set it on the drawing, choose it in Civil 3D (Drawing Settings, Units and Zone). To see what your library holds, run BPLIBDUMP and send the text file it writes.");
+            string note = lib != null ? "Setting it does not move or change any object. The drawing's coordinates are declared to be this system's grid coordinates, in metres." : "This system is not in your Autodesk library, so it cannot be set on the drawing. B+ tools still use it." + (cands.Count > 0 ? " Pick an Autodesk library entry with the same EPSG code, or use Civil 3D Drawing Settings. To send me the library list, run BPLIBDUMP." : " To set it on the drawing, choose it in Civil 3D (Drawing Settings, Units and Zone). To see what your library holds, run BPLIBDUMP and send the text file it writes.");
             int movable = 0; var others = new Dictionary<string, int>(); try { Commands.ScanModel(doc, out movable, out others); } catch (System.Exception e) { Log.Write("ScanModel: " + e.Message); }
             int otherN = 0; foreach (var kv in others) otherN += kv.Value;
-            bool canMove = doc.Database.Insunits == UnitsValue.Meters && src != null && !fromPick && movable > 0 && otherN == 0 && !src.IsGeographic && !chosen.IsGeographic && !CoordConvert.IsApprox(src) && !CoordConvert.IsApprox(chosen);
+            bool canMove = src != null && !fromPick && movable > 0 && otherN == 0 && !src.IsGeographic && !chosen.IsGeographic && !CoordConvert.IsApprox(src) && !CoordConvert.IsApprox(chosen);
             int res = 0;
             using (var f = Theme.Base("B+ CAD Tools - Set on the drawing?", 640, 520 + dy))
             {
@@ -379,7 +381,7 @@ namespace BPlus.LiveMap
                     Action<Database, Transaction> move = null;
                     if (mv.Checked)
                     {
-                        if (!mv.Enabled || doc.Database.Insunits != UnitsValue.Meters) return;
+                        if (!mv.Enabled) return;
                         move = (db, tr) => { Commands.MoveAllModel(db, tr, src, chosen); DrawingCs.SaveEpsg(db, chosen.Epsg, tr); };
                     }
                     var err = Apply(doc, lib, chosen.Epsg, picked == null ? Alternatives : null, move);
