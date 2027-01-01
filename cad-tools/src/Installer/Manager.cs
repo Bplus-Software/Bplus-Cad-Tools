@@ -375,7 +375,18 @@ namespace BPlus.LiveMap.Setup
 
         static void DarkChrome(Control root)
         {
-            try { if (root.IsHandleCreated) { AllowDarkModeForWindow(root.Handle, true); SetWindowTheme(root.Handle, "DarkMode_Explorer", null); } } catch { }
+            try
+            {
+                if (root.IsHandleCreated)
+                {
+                    AllowDarkModeForWindow(root.Handle, true);
+                    // A themed text box or dropdown paints its own white background whatever colour it is given, so those are
+                    // taken off Windows' theme and drawn in the window's colours. Lists and scrollbars keep the dark theme.
+                    bool ownPaint = root is TextBox || root is ComboBox || root is NumericUpDown;
+                    SetWindowTheme(root.Handle, ownPaint ? "" : "DarkMode_Explorer", ownPaint ? "" : null);
+                }
+            }
+            catch { }
             foreach (Control c in root.Controls) DarkChrome(c);
         }
 
