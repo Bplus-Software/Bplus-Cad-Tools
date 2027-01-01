@@ -314,19 +314,38 @@ namespace BPlus.LiveMap
         /// <summary>Redraws one saved map at a finer zoom, in the same place. He selects the saved map and presses Raise quality.</summary>
         public static void RaiseQuality(Document doc)
         {
+            if (doc == null) doc = AcApp.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            ObjectId id = SelectedSavedMap(doc);
+            if (id.IsNull)
+            {
+                var r = doc.Editor.GetEntity(Ar.T("\nSelect the saved map to raise its quality: "));
+                if (r.Status != PromptStatus.OK) return;
+                id = r.ObjectId;
+            }
+            RaiseQuality(doc, id);
+        }
+
+        /// <summary>The one saved map that is selected in the drawing, or ObjectId.Null.</summary>
+        public static ObjectId SelectedSavedMap(Document doc)
+        {
+            try
+            {
+                if (doc == null) return ObjectId.Null;
+                var sel = doc.Editor.SelectImplied();
+                if (sel.Status != PromptStatus.OK || sel.Value == null || sel.Value.Count != 1) return ObjectId.Null;
+                Point3d o; Vector3d u, v; string why;
+                return MapImages.SavedMapExtent(doc, sel.Value[0].ObjectId, out o, out u, out v, out why) ? sel.Value[0].ObjectId : ObjectId.Null;
+            }
+            catch { return ObjectId.Null; }
+        }
+
+        public static void RaiseQuality(Document doc, ObjectId id)
+        {
             try
             {
                 if (doc == null) doc = AcApp.DocumentManager.MdiActiveDocument;
                 if (doc == null) return;
-                var ed = doc.Editor;
-                ObjectId id = ObjectId.Null;
-                try { var sel = ed.SelectImplied(); if (sel.Status == PromptStatus.OK && sel.Value.Count == 1) id = sel.Value[0].ObjectId; } catch { }
-                if (id.IsNull)
-                {
-                    var r = ed.GetEntity(Ar.T("\nSelect the saved map to raise its quality: "));
-                    if (r.Status != PromptStatus.OK) return;
-                    id = r.ObjectId;
-                }
                 Point3d origin; Vector3d u, v; string why; int pxW, pxH;
                 if (!MapImages.SavedMapExtent(doc, id, out origin, out u, out v, out why, out pxW, out pxH)) { Say(why ?? Ar.T("That is not a saved map."), true); return; }
                 var prov = ProviderFor(doc) ?? EnsureProvider(doc, true);
@@ -342,8 +361,22 @@ namespace BPlus.LiveMap
                 double lon0, lat0; prov.ToLonLat(origin.X + (u.X + v.X) / 2, origin.Y + (u.Y + v.Y) / 2, out lon0, out lat0);
                 int floorZoom = 0;
                 if (pxH > 0 && v.Length > 0) floorZoom = Mercator.ZoomFor(v.Length / pxH, lat0, Client.MaxZoom);
+                // A picture from an earlier version, or one placed by hand, may be showing the wrong place: the build with the unit
+                // fault fetched imagery for the numbers read as feet. Raising it replaces its pixels with the imagery for the ground
+                // it covers now, which puts such a picture right, but that is a change he should agree to, not discover.
+                if (!MapImages.MadeByThisVersion(doc, id))
+                {
+                    var ans = System.Windows.Forms.MessageBox.Show(
+                        Ar.T("This map picture was not made by this version of the tool. Raising it replaces its pixels with the imagery for the ground it covers now, at a finer zoom. If it was showing the wrong place because of the old unit fault, this puts it right; if it was placed by hand somewhere else, the picture will show that other ground.\n\nRaise it?"),
+                        Ar.T("B+ CAD Tools - raise an older map"), System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question, System.Windows.Forms.MessageBoxDefaultButton.Button2);
+                    if (ans != System.Windows.Forms.DialogResult.Yes) { Say(Ar.T("Nothing was changed."), true); return; }
+                }
+                // The quality he picked says how much finer than what the map already has: Normal keeps it, High adds one level,
+                // Very high two. It is never lowered, because a saved map must never come back coarser than it was.
+                int target = floorZoom + Math.Max(0, Config.Quality - MapQuality.Normal);
+                if (target > Client.MaxZoom) target = Client.MaxZoom;
                 Plan plan;
-                try { plan = MakePlan(prov, vi, 0, 0, floorZoom); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
+                try { plan = MakePlan(prov, vi, 0, 0, target); } catch (Exception e) { Say("Could not work out the map area: " + e.Message, true); return; }
                 if (floorZoom > 0 && plan.Zoom < floorZoom)
                 {
                     Say(Ar.T("That saved map is already at the finest zoom this area can be captured at (") + Mercator.MetresPerPixel(lat0, floorZoom).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + Ar.T(" m per pixel). Nothing was changed."), true);

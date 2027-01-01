@@ -20,7 +20,13 @@ namespace BPlus.LiveMap
                 var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bar };
                 f.Controls.Add(body); f.Controls.Add(bar); bar.BringToFront(); body.BringToFront();
 
-                var head = Theme.Lbl("How fine the map is drawn", 16, 12, 470, false); head.Height = 22; head.Font = new Font(f.Font, FontStyle.Bold);
+                var saved = Engine.SelectedSavedMap(doc);
+                bool onMap = !saved.IsNull;
+                var head = Theme.Lbl(onMap ? "How fine the selected saved map is drawn" : "How fine the map is drawn", 16, 12, 470, false); head.Height = 22; head.Font = new Font(f.Font, FontStyle.Bold);
+                var target = Theme.Lbl(onMap
+                    ? "A saved map is selected: the level you pick raises that map. It is never redrawn coarser than it already is."
+                    : "No saved map is selected: the level you pick redraws the map on screen, and it is used on the first draw from now on.",
+                    16, 36, 470, true);
                 var rb = new RadioButton[4];
                 string[] names = { "Low", "Normal (the way it worked before)", "High", "Very high" };
                 string[] tips =
@@ -32,12 +38,13 @@ namespace BPlus.LiveMap
                 };
                 for (int i = 0; i < 4; i++)
                 {
-                    var r = new RadioButton { Left = 16, Top = 44 + i * 54, Width = 470, Height = 22, Text = names[i], ForeColor = Theme.Text, BackColor = Color.Transparent, Checked = current == i };
-                    var t = Theme.Lbl(tips[i], 36, 68 + i * 54, 450, true);
+                    var r = new RadioButton { Left = 16, Top = 72 + i * 54, Width = 470, Height = 22, Text = names[i], ForeColor = Theme.Text, BackColor = Color.Transparent, Checked = current == i };
+                    var t = Theme.Lbl(tips[i], 36, 96 + i * 54, 450, true);
                     rb[i] = r;
                     body.Controls.AddRange(new Control[] { r, t });
                 }
-                body.Controls.Add(Theme.Lbl("It applies to the very next draw, and this session starts at Normal again.", 16, 264, 470, true));
+                body.Controls.AddRange(new Control[] { target });
+                body.Controls.Add(Theme.Lbl("It applies immediately, and this session starts at Normal again.", 16, 292, 470, true));
 
                 var ok = Theme.Btn("OK", 0, 12, 90, true); var cancel = Theme.Btn("Cancel", 0, 12, 90);
                 ok.Anchor = cancel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -51,11 +58,17 @@ namespace BPlus.LiveMap
                 };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
                 f.AcceptButton = ok; f.CancelButton = cancel;
-                Theme.Fit(f, body, bar, wa, 520, 300);
+                Theme.Fit(f, body, bar, wa, 520, 330);
                 f.Load += (s, e) => place();
                 if (AcApp.ShowModalDialog(f) != DialogResult.OK) return;
                 Ribbon.SyncQuality();
-                try { Engine.RedrawForQuality(doc); } catch (Exception e) { Log.Write("Redraw for quality: " + e.Message); }
+                try
+                {
+                    var sel = Engine.SelectedSavedMap(doc);
+                    if (!sel.IsNull) Engine.RaiseQuality(doc, sel);   // a saved map is raised, never coarser than it already is
+                    else Engine.RedrawForQuality(doc);                // otherwise the map on screen is redrawn at the level just chosen
+                }
+                catch (Exception e) { Log.Write("Applying the quality: " + e.Message); }
             }
         }
     }

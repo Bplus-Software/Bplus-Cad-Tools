@@ -163,9 +163,11 @@ namespace BPlus.LiveMap
         [CommandMethod("BPGMAPTILE")]
         public static void TileTest() { Guard("BPGMAPTILE", () => Engine.ShowTileTest(Doc)); }
 
-        [CommandMethod("BPMAPSHARP")] public static void Sharp() { Guard("BPMAPSHARP", Engine.Sharpen); }
+        /// <summary>Kept so the old name still works: it opens the one quality tool.</summary>
+        [CommandMethod("BPMAPSHARP")] public static void Sharp() { Guard("BPMAPSHARP", () => MapQualityUi.Show(Doc)); }
 
-        [CommandMethod("BPMAPRAISE")] public static void RaiseQuality() { Guard("BPMAPRAISE", () => Engine.RaiseQuality(Doc)); }
+        /// <summary>Kept so the old name still works: it opens the one quality tool, which raises the selected saved map.</summary>
+        [CommandMethod("BPMAPRAISE")] public static void RaiseQuality() { Guard("BPMAPRAISE", () => MapQualityUi.Show(Doc)); }
 
         [CommandMethod("BPMAPCROP")] public static void CropMap() { Guard("BPMAPCROP", () => Engine.CaptureArea(Doc, 2)); }
 

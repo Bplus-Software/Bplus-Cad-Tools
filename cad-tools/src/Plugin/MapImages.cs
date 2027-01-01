@@ -389,10 +389,11 @@ namespace BPlus.LiveMap
                     if (img == null) { why = Ar.T("That is not a map picture."); tr.Commit(); return false; }
                     var lt = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
                     bool live = lt.Has(LayerName) && img.LayerId == lt[LayerName];
-                    bool saved = lt.Has(CaptureLayerName) && img.LayerId == lt[CaptureLayerName];
                     tr.Commit();
-                    if (live) { why = Ar.T("That is the live map. Use Sharper for it: Raise quality works on a saved map."); return false; }
-                    if (!saved) { why = Ar.T("That picture is not one of the saved maps. Select a saved map and try again."); return false; }
+                    // Any map picture in the drawing can be raised, including ones placed by earlier versions on another layer or
+                    // with no saved metadata: the placement and the pixel size are all that is needed. Only the live map is not a
+                    // saved map, because it is redrawn from the drawing itself.
+                    if (live) { why = Ar.T("That is the live map. Choose a quality level and it is redrawn; use Capture area to keep it as a saved map."); return false; }
                     var o = img.Orientation;
                     origin = o.Origin; u = o.Xaxis; v = o.Yaxis;
                     try
@@ -409,6 +410,28 @@ namespace BPlus.LiveMap
                 }
             }
             catch (Exception e) { why = Ar.T("That saved map could not be read: ") + e.Message; return false; }
+        }
+
+        /// <summary>True when this picture was written by this version family (a capture-NN file on the saved-map layer). Pictures
+        /// from earlier versions, or ones placed by hand, are still raisable, but the tool says what it will do first.</summary>
+        public static bool MadeByThisVersion(Document doc, ObjectId id)
+        {
+            try
+            {
+                using (var tr = doc.Database.TransactionManager.StartTransaction())
+                {
+                    var img = tr.GetObject(id, OpenMode.ForRead, false) as RasterImage;
+                    if (img == null) { tr.Commit(); return false; }
+                    var def = tr.GetObject(img.ImageDefId, OpenMode.ForRead, false) as RasterImageDef;
+                    string src = def == null ? null : def.SourceFileName;
+                    var lt = (LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead);
+                    bool onCapture = lt.Has(CaptureLayerName) && img.LayerId == lt[CaptureLayerName];
+                    tr.Commit();
+                    string name = src == null ? "" : Path.GetFileName(src);
+                    return onCapture && name.StartsWith("capture-", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch (Exception e) { Log.Write("MadeByThisVersion: " + e.Message); return false; }
         }
 
         /// <summary>Puts a finer picture in place of a saved map, in the same place, and keeps its number.</summary>
