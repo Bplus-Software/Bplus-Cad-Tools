@@ -74,6 +74,7 @@ namespace BPlus.LiveMap.Setup
             _timer = new Timer { Interval = 120 };
             _timer.Tick += (s, e) =>
             {
+                try {
                 var h = FindWindow("#32770", null);
                 if (h != IntPtr.Zero && h != _owner)
                 {
@@ -88,6 +89,7 @@ namespace BPlus.LiveMap.Setup
                     Boxes.Add("dialog opened: " + t);
                     PostMessage(h2, 0x0010, IntPtr.Zero, IntPtr.Zero);
                 }
+                } catch { }
             };
             _timer.Start();
         }
@@ -110,17 +112,27 @@ namespace BPlus.LiveMap.Setup
                 if (kind == null) continue;
                 Console.WriteLine("AUDIT " + (HasClickHandler(c) ? "wired  " : "NOTWIRED") + " " + kind + " : " + c.Text);
             }
-            foreach (var want in clickThese)
+            try { foreach (var want in clickThese)
             {
                 Control target = null;
                 foreach (var c in All(f)) if (string.Equals((c.Text ?? "").Trim(), want, StringComparison.OrdinalIgnoreCase)) { target = c; break; }
                 if (target == null) { Console.WriteLine("AUDIT click '" + want + "' -> not found"); continue; }
                 Boxes.Clear();
                 Console.WriteLine("AUDIT click '" + want + "' ...");
-                Click(target);
-                Pump(1200);
+                try { Click(target); } catch (Exception ex) { Console.WriteLine("AUDIT click threw: " + ex.GetType().Name + " " + ex.Message); }
+                Pump(2500);
                 Console.WriteLine("AUDIT click '" + want + "' -> boxes: " + (Boxes.Count == 0 ? "(none)" : string.Join(" || ", Boxes.ToArray())));
-            }
+                foreach (var c in All(f))
+                {
+                    string t = (c.Text ?? "").Trim();
+                    if (t.Length == 0 || c is Button || c is CheckBox) continue;
+                    if (t.IndexOf("version", StringComparison.OrdinalIgnoreCase) < 0 && t.IndexOf("Saved", StringComparison.OrdinalIgnoreCase) < 0
+                        && t.IndexOf("Could", StringComparison.OrdinalIgnoreCase) < 0 && t.IndexOf("Checking", StringComparison.OrdinalIgnoreCase) < 0
+                        && t.IndexOf("tool(s)", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    Console.WriteLine("AUDIT   says: " + t.Replace("\n", " "));
+                }
+            } }
+            finally { if (_timer != null) { _timer.Stop(); _timer.Dispose(); _timer = null; } }
         }
 
         static IEnumerable<Control> All(Control root)
