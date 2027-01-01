@@ -16,11 +16,11 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Build the window preview
-        run: dotnet build src/UiPreview/UiPreview.csproj -c Release -v m
+        run: dotnet build cad-tools/src/UiPreview/UiPreview.csproj -c Release -v m
       - name: Render the window
         shell: pwsh
         run: |
-          $exe = Get-ChildItem -Recurse -Filter UiPreview.exe src/UiPreview/bin/Release | Select-Object -First 1
+          $exe = Get-ChildItem -Recurse -Filter UiPreview.exe cad-tools/src/UiPreview/bin/Release | Select-Object -First 1
           Write-Host "running $($exe.FullName)"
           & $exe.FullName "$PWD\preview"
           Get-ChildItem preview
