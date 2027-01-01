@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using BPlus.LiveMap.Core;
 
@@ -95,6 +96,8 @@ namespace BPlus.LiveMap.Setup
                 AutoScaleMode = AutoScaleMode.None
             };
             try { var ic = AppIcon(target); if (ic != null) f.Icon = ic; } catch { }
+            DarkTitleBar(f);
+            f.Shown += (s0, e0) => DarkChrome(f);
 
             var bar = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = Bar };
             var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Bar };
@@ -349,6 +352,42 @@ namespace BPlus.LiveMap.Setup
             }
         }
 
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr hWnd, string subAppName, string subIdList);
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        /// <summary>Windows draws scrollbars, dropdown lists and text boxes in its own white unless each control is told to use the
+        /// dark theme. This walks the window and tells every one of them, so no white strip is left in a dark window.</summary>
+        static void DarkChrome(Control root)
+        {
+            try { if (root.IsHandleCreated) SetWindowTheme(root.Handle, "DarkMode_Explorer", null); } catch { }
+            foreach (Control c in root.Controls) DarkChrome(c);
+        }
+
+        static void DarkTitleBar(Form f)
+        {
+            f.HandleCreated += (s, e) =>
+            {
+                try { int on = 1; if (DwmSetWindowAttribute(f.Handle, 20, ref on, 4) != 0) DwmSetWindowAttribute(f.Handle, 19, ref on, 4); } catch { }
+            };
+        }
+
+        /// <summary>A dropdown in the window's own colours: Windows' own drawing ignores a dark background.</summary>
+        static ComboBox Combo(int x, int y, int w, object[] items, string selected)
+        {
+            var cb = new ComboBox { Left = x, Top = y, Width = w, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Field, ForeColor = Text, FlatStyle = FlatStyle.Flat, DrawMode = DrawMode.OwnerDrawFixed, Font = Body };
+            cb.Items.AddRange(items);
+            cb.SelectedItem = selected; if (cb.SelectedIndex < 0) cb.SelectedIndex = 0;
+            cb.DrawItem += (s, e) =>
+            {
+                using (var b = new SolidBrush(Field)) e.Graphics.FillRectangle(b, e.Bounds);
+                string t = e.Index >= 0 && e.Index < cb.Items.Count ? Convert.ToString(cb.Items[e.Index]) : cb.Text;
+                TextRenderer.DrawText(e.Graphics, t, cb.Font, new Rectangle(e.Bounds.X + 3, e.Bounds.Y, e.Bounds.Width - 6, e.Bounds.Height), Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            };
+            return cb;
+        }
+
         /// <summary>The font size every control was built with.</summary>
         static Dictionary<Control, float> FontsOf(Control root)
         {
@@ -426,32 +465,77 @@ namespace BPlus.LiveMap.Setup
             {
                 Text = "B+ CAD Tools - settings", BackColor = Bar, ForeColor = Text, Font = Body,
                 FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(540, 420), ShowInTaskbar = false,
+                StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(540, 672), ShowInTaskbar = false,
                 AutoScaleMode = AutoScaleMode.None, ShowIcon = true
             };
             try { var ic = AppIcon(InstallLogic.DefaultTarget()); if (ic != null) f.Icon = ic; } catch { }
+            DarkTitleBar(f);
+            f.Shown += (s0, e0) => DarkChrome(f);
             {
                 // One line that fits the dialog at 100 per cent, so it is not cut off at the right on any scale.
                 f.Controls.Add(L("A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
                 f.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
-                var cap = new TextBox { Left = 350, Top = 47, Width = 90, Text = kv.GetInt("capMb", 100).ToString(), BackColor = Color.White, ForeColor = Color.Black, BorderStyle = BorderStyle.FixedSingle };
+                var cap = new TextBox { Left = 350, Top = 47, Width = 90, Text = kv.GetInt("capMb", 100).ToString(), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
                 f.Controls.Add(L("Map type", 18, 84, 320));
-                var kind = new ComboBox { Left = 350, Top = 81, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.White, ForeColor = Color.Black, FlatStyle = FlatStyle.Flat };
-                kind.Items.AddRange(new object[] { "satellite", "roadmap", "hybrid" }); kind.SelectedItem = kv.Get("kind", "satellite"); if (kind.SelectedIndex < 0) kind.SelectedIndex = 0;
+                var kind = Combo(350, 81, 160, new object[] { "satellite", "roadmap", "hybrid" }, kv.Get("kind", "satellite"));
                 f.Controls.Add(L("Text height for labels (metres)", 18, 118, 320));
-                var th = new TextBox { Left = 350, Top = 115, Width = 90, Text = kv.Get("textHeight", "1"), BackColor = Color.White, ForeColor = Color.Black, BorderStyle = BorderStyle.FixedSingle };
+                var th = new TextBox { Left = 350, Top = 115, Width = 90, Text = kv.Get("textHeight", "1"), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
                 var autoT = new CheckBox { Left = 18, Top = 148, Width = 500, Text = "Text height automatic from the drawing scale", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoText", 1) == 1 };
                 f.Controls.Add(L("Point file order", 18, 184, 320));
-                var ord = new ComboBox { Left = 350, Top = 181, Width = 120, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.White, ForeColor = Color.Black, FlatStyle = FlatStyle.Flat };
-                ord.Items.AddRange(new object[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }); ord.SelectedItem = kv.Get("pointOrder", "PENZD"); if (ord.SelectedIndex < 0) ord.SelectedIndex = 0;
+                var ord = Combo(350, 181, 120, new object[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }, kv.Get("pointOrder", "PENZD"));
                 f.Controls.Add(L("Decimals in exports", 18, 218, 320));
-                var dec = new NumericUpDown { Left = 350, Top = 212, Width = 70, Height = 26, Minimum = 0, Maximum = 8, Value = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))), BackColor = Color.White, ForeColor = Color.Black, BorderStyle = BorderStyle.FixedSingle };
+                var dec = new NumericUpDown { Left = 350, Top = 212, Width = 70, Height = 26, Minimum = 0, Maximum = 8, Value = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
                 f.Controls.Add(L("Language", 18, 252, 320));
-                var lang = new ComboBox { Left = 350, Top = 249, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.White, ForeColor = Color.Black, FlatStyle = FlatStyle.Flat };
-                lang.Items.AddRange(new object[] { "auto", "ar", "en" }); lang.SelectedItem = kv.Get("language", "auto"); if (lang.SelectedIndex < 0) lang.SelectedIndex = 0;
+                var lang = Combo(350, 249, 160, new object[] { "auto", "ar", "en" }, kv.Get("language", "auto"));
                 var autoUpd = new CheckBox { Left = 18, Top = 284, Width = 500, Text = "Check for updates when AutoCAD starts (at most once a day)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoUpdate", 1) == 1 };
                 f.Controls.AddRange(new Control[] { cap, kind, th, autoT, ord, dec, lang, autoUpd });
-                var ok = B("Save", 18, 350, 110, true); var cancel = B("Cancel", 138, 350, 110);
+
+                // The live map key, entered here as well as inside AutoCAD. It goes through the same KeyStore, so the tool reads
+                // exactly what is saved here; the box is masked, the key is never written to a log or shown again, and an empty
+                // box leaves a saved key alone.
+                f.Controls.Add(L("Live map key (Esri)", 18, 322, 300, Bold));
+                var keyState = L("", 18, 348, 500, Sub, Dim);
+                f.Controls.Add(keyState);
+                var keyBox = new TextBox { Left = 18, Top = 372, Width = 320, BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle, UseSystemPasswordChar = true, Font = Body };
+                var saveKey = B("Save key", 350, 370, 0, true, 30); var delKey = B("Remove key", 470, 370, 0, false, 30);
+                var openKey = B("Get a key...", 350, 406, 0, false, 30);
+                f.Controls.AddRange(new Control[] { keyBox, saveKey, delKey, openKey });
+                var keyNote = L("", 18, 404, 320, Sub, Dim); keyNote.Height = 30;
+                var guide = L("1. Sign up free at location.arcgis.com, then in the portal: New item > Developer credentials > API key credentials.\n2. Choose Public application, tick both Basemaps privileges (Static basemap tiles and Basemap styles service), set the expiry to a year, and copy the key (Esri shows it once).\n3. Paste it above and press Save key.", 18, 442, 500, Sub, Dim);
+                guide.Height = 62;
+                var terms = new CheckBox { Left = 18, Top = 512, Width = 500, Height = 34, Text = "I accept the map terms: the imagery is for viewing only, I will not trace or digitize from it, and I keep the Esri credit line.", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("terms", 0) == 1 };
+                var flip = new CheckBox { Left = 18, Top = 550, Width = 500, Text = "Flip the image rows (only if a map ever looks upside down)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("flipRows", 1) == 1 };
+                f.Controls.AddRange(new Control[] { keyNote, guide, terms, flip });
+                f.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 586, 320));
+                var opac = new NumericUpDown { Left = 350, Top = 583, Width = 70, Height = 26, Minimum = 10, Maximum = 100, Value = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                f.Controls.Add(opac);
+                Action showKeyState = () =>
+                {
+                    bool has = false; try { has = KeyStore.HasEsriKey; } catch { }
+                    keyState.Text = has ? "A map key is saved on this computer." : "No map key is saved yet.";
+                    keyState.ForeColor = has ? Text : Color.FromArgb(255, 200, 90);
+                    delKey.Enabled = has;
+                };
+                showKeyState();
+                saveKey.Click += (s2, e2) =>
+                {
+                    string typed = (keyBox.Text ?? "").Trim();
+                    if (typed.Length == 0) { keyNote.ForeColor = Color.FromArgb(255, 200, 90); keyNote.Text = "Paste the key in the box first."; return; }
+                    try
+                    {
+                        KeyStore.SetEsri(typed);   // the same store the tool reads, never logged, never shown again
+                        keyBox.Text = ""; keyNote.ForeColor = Dim; keyNote.Text = "Saved. The tool uses it straight away.";
+                        showKeyState();
+                    }
+                    catch (Exception ex) { keyNote.ForeColor = Color.FromArgb(255, 140, 140); keyNote.Text = "Could not save the key: " + ex.Message; }
+                };
+                delKey.Click += (s2, e2) =>
+                {
+                    try { KeyStore.SetEsri(""); keyNote.ForeColor = Dim; keyNote.Text = "The saved key was removed."; showKeyState(); }
+                    catch (Exception ex) { keyNote.Text = "Could not remove the key: " + ex.Message; }
+                };
+                openKey.Click += (s2, e2) => Open("https://location.arcgis.com/");
+                var ok = B("Save", 18, 626, 110, true); var cancel = B("Cancel", 138, 626, 110);
                 f.Controls.AddRange(new Control[] { ok, cancel });
                 ok.Click += (s, e) =>
                 {
@@ -461,11 +545,14 @@ namespace BPlus.LiveMap.Setup
                     kv.Set("capMb", capMb); kv.Set("kind", Convert.ToString(kind.SelectedItem)); kv.Set("textHeight", th.Text.Trim());
                     kv.Set("autoText", autoT.Checked ? 1 : 0); kv.Set("pointOrder", Convert.ToString(ord.SelectedItem));
                     kv.Set("decimals", (int)dec.Value); kv.Set("language", Convert.ToString(lang.SelectedItem)); kv.Set("autoUpdate", autoUpd.Checked ? 1 : 0);
+                    kv.Set("terms", terms.Checked ? 1 : 0); kv.Set("flipRows", flip.Checked ? 1 : 0); kv.Set("opacity", (int)opac.Value);
                     kv.Save();
                     MessageBox.Show(f, "Saved. The tool uses these the next time it reads them, in a running AutoCAD too.", "B+ CAD Tools");
                     f.DialogResult = DialogResult.OK;
                 };
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
+                foreach (var b in new[] { saveKey, delKey, openKey }) b.Width = Math.Max(90, TextRenderer.MeasureText(b.Text, b.Font).Width + 30);
+                delKey.Left = saveKey.Right + 10;
                 f.AcceptButton = ok; f.CancelButton = cancel;
 
                 var design = DesignOf(f);
@@ -479,9 +566,9 @@ namespace BPlus.LiveMap.Setup
                     float sc = dpiSc * widthFit; fontK *= widthFit;
                     PlaceFromDesign(f, design, sc);
                     ApplyFonts(f, fonts, fontK);
-                    int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(420 * sc), wa.Height - 40);
+                    int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(672 * sc), wa.Height - 40);
                     f.ClientSize = new Size(w, h);
-                    f.AutoScrollMinSize = new Size(w, (int)Math.Ceiling(420 * sc));
+                    f.AutoScrollMinSize = new Size(w, (int)Math.Ceiling(672 * sc));
                     f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
                 };
                 f.Load += (s0, e0) => sizeUp();

@@ -25,6 +25,13 @@ namespace BPlus.LiveMap
             foreach (char ch in s.Trim()) { if (ch >= '\u0660' && ch <= '\u0669') sb.Append((char)('0' + (ch - '\u0660'))); else if (ch >= '\u06F0' && ch <= '\u06F9') sb.Append((char)('0' + (ch - '\u06F0'))); else if (ch == ',' || ch == '\u066B' || ch == '\u060C') sb.Append('.'); else if (ch == ' ' || ch == '\u00A0') continue; else sb.Append(ch); }
             return double.TryParse(sb.ToString(), System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out v) && !double.IsNaN(v) && !double.IsInfinity(v);
         }
+        /// <summary>Windows draws scrollbars and list backgrounds in its own white unless each control is told to use the dark theme;
+        /// every dialog is walked so a dark dialog has no white strip in it.</summary>
+        public static void DarkScrollbars(Control root)
+        {
+            try { if (root.IsHandleCreated) SetWindowTheme(root.Handle, "DarkMode_Explorer", null); } catch { }
+            foreach (Control c in root.Controls) DarkScrollbars(c);
+        }
         public static void DarkTitle(Form f)
         {
             f.HandleCreated += (s, e) => { try { int on = 1; if (DwmSetWindowAttribute(f.Handle, 20, ref on, 4) != 0) DwmSetWindowAttribute(f.Handle, 19, ref on, 4); } catch { } };
@@ -59,7 +66,7 @@ namespace BPlus.LiveMap
             var f = new Form { Text = title, BackColor = Bar, ForeColor = Text, Font = new Font("Segoe UI", 9f), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(w, h), ShowInTaskbar = false };
             var icon = AppIcon(); if (icon != null) f.Icon = icon;
             DarkTitle(f);
-            f.Load += (s0, e0) => { Ar.Form(f); FitLabels(f); };
+            f.Load += (s0, e0) => { Ar.Form(f); FitLabels(f); DarkScrollbars(f); };
             f.Shown += (s0, e0) => FitLabels(f);
             return f;
         }

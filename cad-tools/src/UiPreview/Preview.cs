@@ -45,14 +45,14 @@ namespace BPlus.LiveMap.Setup
             // rather than one Windows has shrunk to fit the test screen.
             var cases = new[]
             {
-                new { Name = "100pct", Scale = 1.00f, Screen = new Size(1024, 728), Settings = false },
-                new { Name = "125pct", Scale = 1.25f, Screen = new Size(1024, 728), Settings = false },
-                new { Name = "150pct", Scale = 1.50f, Screen = new Size(1024, 728), Settings = false },
-                new { Name = "175pct", Scale = 1.75f, Screen = new Size(1024, 728), Settings = false },
-                new { Name = "150pct-1366x768", Scale = 1.50f, Screen = new Size(1366, 728), Settings = false },
-                new { Name = "settings-100pct", Scale = 1.00f, Screen = new Size(1024, 728), Settings = true },
-                new { Name = "settings-150pct", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true },
-                new { Name = "settings-150pct-1366x768", Scale = 1.50f, Screen = new Size(1366, 728), Settings = true },
+                new { Name = "100pct", Scale = 1.00f, Screen = new Size(1024, 728), Settings = false, Scroll = false },
+                new { Name = "125pct", Scale = 1.25f, Screen = new Size(1024, 728), Settings = false, Scroll = false },
+                new { Name = "150pct", Scale = 1.50f, Screen = new Size(1024, 728), Settings = false, Scroll = false },
+                new { Name = "175pct", Scale = 1.75f, Screen = new Size(1024, 728), Settings = false, Scroll = false },
+                new { Name = "150pct-1366x768", Scale = 1.50f, Screen = new Size(1366, 728), Settings = false, Scroll = false },
+                new { Name = "settings-100pct", Scale = 1.00f, Screen = new Size(1024, 728), Settings = true, Scroll = false },
+                new { Name = "settings-150pct", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = false },
+                new { Name = "settings-150pct-keys", Scale = 1.50f, Screen = new Size(1024, 728), Settings = true, Scroll = true },
             };
             foreach (var c in cases)
             {
@@ -69,6 +69,7 @@ namespace BPlus.LiveMap.Setup
                         Application.DoEvents();
                         System.Threading.Thread.Sleep(250);
                         Application.DoEvents();
+                        if (c.Scroll) { f.AutoScrollPosition = new Point(0, 4000); Application.DoEvents(); System.Threading.Thread.Sleep(150); }
                         var bmp = new Bitmap(f.Width, f.Height);
                         f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                         string name = (c.Settings ? "settings-" : "window-") + c.Name.Replace("settings-", "") + ".png";

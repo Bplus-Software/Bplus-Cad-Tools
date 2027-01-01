@@ -16,6 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Security" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Net.Http" />
@@ -29,6 +30,8 @@
     <Compile Include="..\Core\Update.cs" Link="Core\Update.cs" />
     <Compile Include="..\Core\ShortcutChoice.cs" Link="Core\ShortcutChoice.cs" />
     <Compile Include="..\Core\AlwaysOn.cs" Link="Core\AlwaysOn.cs" />
+    <Compile Include="..\Plugin\KeyStore.cs" Link="KeyStore.cs" />
+    <Compile Include="..\Plugin\Log.cs" Link="Log.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\Installer\app.ico" LogicalName="app.ico" />
