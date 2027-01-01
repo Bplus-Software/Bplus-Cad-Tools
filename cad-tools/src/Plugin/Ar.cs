@@ -205,6 +205,7 @@ namespace BPlus.LiveMap
             ["Write E and N at points and vertices"] = "كتابة E وN عند النقاط والرؤوس",
             ["Options, point defaults, updates"] = "الخيارات والقيم الافتراضية للنقاط والتحديثات",
             ["Check updates"] = "البحث عن تحديث",["Check GitHub for a newer version and install it"] = "البحث في GitHub عن إصدار أحدث وتثبيته",
+            ["Raise quality"] = "ارفع الجودة",["Makes the saved map you have selected sharper: the same ground, at a finer zoom, never coarser than it already is. Select the map picture first"] = "بيخلّي الخريطة المحفوظة اللي مختارها أوضح: نفس الأرض بزوم أدق، وعمرها ما تبقى أخشن من اللي هي عليه. اختار صورة الخريطة الأول",
             ["About"] = "حول البرنامج",["Version and where settings are kept"] = "الإصدار ومكان حفظ الإعدادات",
             ["Clean drawing"] = "تنظيف الرسم",["Remove empty layers, unused blocks and styles, zero-length objects (and duplicates if ticked) to make the file smaller. Saves a backup first"] = "حذف الطبقات الفارغة والكتل والأنماط غير المستخدمة والعناصر الصفرية (والمكررات عند تحديدها) لتصغير الملف. تُحفظ نسخة احتياطية أولًا",
             ["Map options"] = "خيارات الخريطة",["Map type, opacity, refresh, coordinate system and Google key"] = "نوع الخريطة والشفافية والتحديث ونظام الإحداثيات ومفتاح Google",

@@ -68,11 +68,13 @@ namespace BPlus.LiveMap
                 f.AcceptButton = ok; f.CancelButton = cancel;
                 Theme.Fit(f, body, bar, wa, 520, 330);
                 f.Load += (s, e) => place();
+                // The selected map is read BEFORE the dialog opens: opening a modal window takes the selection away, and reading it
+                // afterwards is what made the level choice quietly redraw the view instead of raising the map he had selected.
+                var sel = Engine.SelectedSavedMap(doc);
                 if (AcApp.ShowModalDialog(f) != DialogResult.OK) return;
                 Ribbon.SyncQuality();
                 try
                 {
-                    var sel = Engine.SelectedSavedMap(doc);
                     if (!sel.IsNull) Engine.RaiseQuality(doc, sel);   // a saved map is raised, never coarser than it already is
                     else Engine.RedrawForQuality(doc);                // otherwise the map on screen is redrawn at the level just chosen
                 }

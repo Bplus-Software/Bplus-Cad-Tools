@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
 using BPlus.LiveMap.Core;
@@ -15,7 +16,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.74-experimental";
+        public static string Version = "0.4.75-experimental";
         public void Initialize()
         {
             try
@@ -24,6 +25,7 @@ namespace BPlus.LiveMap
                 Config.MigrateMapOnce();
                 Engine.Init();
                 Ribbon.Install();
+                InstallMapContextMenu();
                 CuiSetup.StartupCheck();
                 UpdateCheck.StartupCheck();
                 var ed = AcApp.DocumentManager.MdiActiveDocument?.Editor;
@@ -31,7 +33,25 @@ namespace BPlus.LiveMap
             }
             catch (Exception e) { Log.Write("Startup failed: " + e); Commands.LastError = e.Message; }
         }
-        public void Terminate() { Engine.Shutdown(); Log.Write("Shutdown."); }
+        /// <summary>Puts the quality choice on the right-click menu of a B+ map image. Registered once, for raster images only;
+        /// the menu itself decides from the selection, so no other object or image is affected.</summary>
+        static MapContextMenu _mapMenu;
+        static void InstallMapContextMenu()
+        {
+            try
+            {
+                _mapMenu = new MapContextMenu();
+                AcApp.AddObjectContextMenuExtension(RXObject.GetClass(typeof(RasterImage)), _mapMenu);
+                Log.Write("Map context menu registered for raster images.");
+            }
+            catch (Exception e) { Log.Write("Map context menu not registered: " + e.Message); }
+        }
+
+        public void Terminate()
+        {
+            try { if (_mapMenu != null) AcApp.RemoveObjectContextMenuExtension(RXObject.GetClass(typeof(RasterImage)), _mapMenu); } catch { }
+            Engine.Shutdown(); Log.Write("Shutdown.");
+        }
     }
 
     public partial class Commands
@@ -167,7 +187,7 @@ namespace BPlus.LiveMap
         [CommandMethod("BPMAPSHARP")] public static void Sharp() { Guard("BPMAPSHARP", () => MapQualityUi.Show(Doc)); }
 
         /// <summary>Kept so the old name still works: it opens the one quality tool, which raises the selected saved map.</summary>
-        [CommandMethod("BPMAPRAISE")] public static void RaiseQuality() { Guard("BPMAPRAISE", () => MapQualityUi.Show(Doc)); }
+        [CommandMethod("BPMAPRAISE")] public static void RaiseQuality() { Guard("BPMAPRAISE", () => Engine.RaiseQuality(Doc)); }
 
         [CommandMethod("BPMAPCROP")] public static void CropMap() { Guard("BPMAPCROP", () => Engine.CaptureArea(Doc, 2)); }
 

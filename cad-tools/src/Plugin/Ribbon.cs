@@ -401,6 +401,14 @@ namespace BPlus.LiveMap
                     var pts = new[] { new PointF(4 * s, 8 * s), new PointF(12 * s, 5 * s), new PointF(20 * s, 8 * s), new PointF(28 * s, 5 * s), new PointF(28 * s, 24 * s), new PointF(20 * s, 27 * s), new PointF(12 * s, 24 * s), new PointF(4 * s, 27 * s) };
                     g.DrawPolygon(white, pts); g.DrawLine(white, 12 * s, 5 * s, 12 * s, 24 * s); g.DrawLine(white, 20 * s, 8 * s, 20 * s, 27 * s);
                 }
+                else if (kind == "raise")
+                {
+                    g.DrawEllipse(white, k(6), k(8), k(15), k(15));
+                    g.DrawLine(white, k(19), k(21), k(27), k(29));
+                    g.DrawLine(white, k(13.5f), k(19), k(13.5f), k(11));
+                    g.DrawLine(white, k(13.5f), k(11), k(10), k(14.5f));
+                    g.DrawLine(white, k(13.5f), k(11), k(17), k(14.5f));
+                }
                 else if (kind == "mapdim")
                 {
                     using (var dimPen = new Pen(Color.FromArgb(120, Stroke().R, Stroke().G, Stroke().B), 2f * s))
