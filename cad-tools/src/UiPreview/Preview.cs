@@ -158,6 +158,7 @@ namespace BPlus.LiveMap.Setup
                         // The dropdown is our own panel inside the window now, so the window's own drawing includes it: no screen
                         // capture, and nothing of the desktop can appear at the edges.
                         f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
+                        string name = (c.Settings ? "settings-" : "window-") + c.Name.Replace("settings-", "") + ".png";
                         bmp.Save(Path.Combine(outDir, name), ImageFormat.Png);
                         if (c.Settings && Math.Abs(c.Scale - 1.0f) < 0.01f)
                         {
