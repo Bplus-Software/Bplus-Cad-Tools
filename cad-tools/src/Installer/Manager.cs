@@ -105,7 +105,7 @@ namespace BPlus.LiveMap.Setup
 
             // header
             var logo = new PictureBox { Left = 24, Top = 24, Width = 52, Height = 52, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent };
-            try { var ic = AppIcon(target); if (ic != null) logo.Image = ic.ToBitmap(); } catch { }
+            try { var big = Logo(target); if (big != null) { logo.Image = big; DrawSharp(logo, big); } } catch { }
             var title = L("B+ CAD Tools", 92, 24, 300, Head); title.Height = 30;
             var sub = L("Version " + Version + "  -  for AutoCAD and Civil 3D 2021 to 2026, for this Windows user", 93, 58, 540, Sub, Dim);
             body.Controls.AddRange(new Control[] { logo, title, sub });
@@ -443,6 +443,37 @@ namespace BPlus.LiveMap.Setup
         public static bool SimulateText = false;
         /// <summary>Only the preview harness sets this: the name to show as found, for a test machine with no AutoCAD on it.</summary>
         public static string PreviewFound = null;
+
+        /// <summary>The logo at its highest resolution: the largest frame in the icon file, not the 32 pixel one Windows hands
+        /// back by default, which is what made the big logo look blurred.</summary>
+        public static Bitmap Logo(string target)
+        {
+            try
+            {
+                string ico = Path.Combine(target, "Contents", "BPlusCadTools.ico");
+                if (File.Exists(ico)) { using (var ic = new Icon(ico, new Size(256, 256))) return ic.ToBitmap(); }
+                using (var s2 = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
+                    if (s2 != null) { using (var ic = new Icon(s2, new Size(256, 256))) return ic.ToBitmap(); }
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>Draws an image into a box at the box's exact size with high-quality smoothing, for every scale.</summary>
+        static void DrawSharp(PictureBox box, Image img)
+        {
+            if (img == null) return;
+            box.Paint += (s, e) =>
+            {
+                var g = e.Graphics;
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
+                g.DrawImage(img, new Rectangle(0, 0, box.ClientSize.Width, box.ClientSize.Height));
+            };
+            box.Invalidate();
+        }
 
         /// <summary>The tool's own icon: the copy in the installed bundle, or the one inside this program.</summary>
         static Icon AppIcon(string target)
