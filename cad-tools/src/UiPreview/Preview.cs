@@ -14,6 +14,7 @@ namespace BPlus.LiveMap.Setup
         static int Main(string[] args)
         {
             Application.EnableVisualStyles();
+            Manager.DarkApp();
             string outDir = args.Length > 0 ? args[0] : Path.Combine(Environment.CurrentDirectory, "preview");
             Directory.CreateDirectory(outDir);
             string target = InstallLogic.DefaultTarget();
@@ -74,6 +75,18 @@ namespace BPlus.LiveMap.Setup
                         f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height));
                         string name = (c.Settings ? "settings-" : "window-") + c.Name.Replace("settings-", "") + ".png";
                         bmp.Save(Path.Combine(outDir, name), ImageFormat.Png);
+                        if (c.Settings && Math.Abs(c.Scale - 1.0f) < 0.01f)
+                        {
+                            try
+                            {
+                                var screen = new Bitmap(f.Width, f.Height);
+                                using (var g = Graphics.FromImage(screen)) g.CopyFromScreen(f.Left, f.Top, 0, 0, new Size(f.Width, f.Height));
+                                screen.Save(Path.Combine(outDir, "screen-settings.png"), ImageFormat.Png);
+                                screen.Dispose();
+                                Console.WriteLine("saved screen-settings.png (real screen pixels)");
+                            }
+                            catch (Exception ex) { Console.WriteLine("screen capture failed: " + ex.Message); }
+                        }
                         Console.WriteLine("saved " + name + " " + f.Width + "x" + f.Height);
                         bmp.Dispose();
                         f.Hide();

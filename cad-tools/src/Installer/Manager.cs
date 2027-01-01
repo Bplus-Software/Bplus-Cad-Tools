@@ -311,6 +311,7 @@ namespace BPlus.LiveMap.Setup
         public static void Show()
         {
             Application.EnableVisualStyles();
+            DarkApp();
             var f = Build(InstallLogic.DefaultTarget());
             Application.Run(f);
         }
@@ -356,14 +357,25 @@ namespace BPlus.LiveMap.Setup
 
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr hWnd, string subAppName, string subIdList);
+        [DllImport("uxtheme.dll", EntryPoint = "#135")]
+        static extern int SetPreferredAppMode(int mode);
+        [DllImport("uxtheme.dll", EntryPoint = "#133")]
+        static extern bool AllowDarkModeForWindow(IntPtr hWnd, bool allow);
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
         /// <summary>Windows draws scrollbars, dropdown lists and text boxes in its own white unless each control is told to use the
         /// dark theme. This walks the window and tells every one of them, so no white strip is left in a dark window.</summary>
+        /// <summary>Tells Windows this program is a dark one, once. Without it Windows paints text boxes and dropdowns white no
+        /// matter what colour they are given; with it, its own parts (fields, lists, scrollbars, menus) come out dark too.</summary>
+        public static void DarkApp()
+        {
+            try { SetPreferredAppMode(2); } catch { }
+        }
+
         static void DarkChrome(Control root)
         {
-            try { if (root.IsHandleCreated) SetWindowTheme(root.Handle, "DarkMode_Explorer", null); } catch { }
+            try { if (root.IsHandleCreated) { AllowDarkModeForWindow(root.Handle, true); SetWindowTheme(root.Handle, "DarkMode_Explorer", null); } } catch { }
             foreach (Control c in root.Controls) DarkChrome(c);
         }
 
@@ -467,57 +479,60 @@ namespace BPlus.LiveMap.Setup
             {
                 Text = "B+ CAD Tools - settings", BackColor = Bar, ForeColor = Text, Font = Body,
                 FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(540, 698), ShowInTaskbar = false,
+                StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(540, 740), ShowInTaskbar = false,
                 AutoScaleMode = AutoScaleMode.None, ShowIcon = true
             };
             try { var ic = AppIcon(InstallLogic.DefaultTarget()); if (ic != null) f.Icon = ic; } catch { }
             DarkTitleBar(f);
             f.Shown += (s0, e0) => DarkChrome(f);
+            var bar = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = Bar };
+            var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Bar };
+            f.Controls.Add(body); f.Controls.Add(bar); bar.BringToFront(); body.BringToFront();
             {
                 // One line that fits the dialog at 100 per cent, so it is not cut off at the right on any scale.
-                f.Controls.Add(L("A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
-                f.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
+                body.Controls.Add(L("A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
+                body.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
                 var cap = new TextBox { Left = 350, Top = 47, Width = 90, Text = kv.GetInt("capMb", 100).ToString(), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
-                f.Controls.Add(L("Map type", 18, 84, 320));
+                body.Controls.Add(L("Map type", 18, 84, 320));
                 var kind = Combo(350, 81, 160, new object[] { "satellite", "roadmap", "hybrid" }, kv.Get("kind", "satellite"));
-                f.Controls.Add(L("Text height for labels (metres)", 18, 118, 320));
+                body.Controls.Add(L("Text height for labels (metres)", 18, 118, 320));
                 var th = new TextBox { Left = 350, Top = 115, Width = 90, Text = kv.Get("textHeight", "1"), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
                 var autoT = new CheckBox { Left = 18, Top = 148, Width = 500, Text = "Text height automatic from the drawing scale", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoText", 1) == 1 };
-                f.Controls.Add(L("Point file order", 18, 184, 320));
+                body.Controls.Add(L("Point file order", 18, 184, 320));
                 var ord = Combo(350, 181, 120, new object[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }, kv.Get("pointOrder", "PENZD"));
-                f.Controls.Add(L("Decimals in exports", 18, 218, 320));
+                body.Controls.Add(L("Decimals in exports", 18, 218, 320));
                 var dec = new NumericUpDown { Left = 350, Top = 212, Width = 70, Height = 26, Minimum = 0, Maximum = 8, Value = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
-                f.Controls.Add(L("Language", 18, 252, 320));
+                body.Controls.Add(L("Language", 18, 252, 320));
                 var lang = Combo(350, 249, 160, new object[] { "auto", "ar", "en" }, kv.Get("language", "auto"));
                 var autoUpd = new CheckBox { Left = 18, Top = 284, Width = 500, Text = "Check for updates when AutoCAD starts (at most once a day)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoUpdate", 1) == 1 };
-                f.Controls.AddRange(new Control[] { cap, kind, th, autoT, ord, dec, lang, autoUpd });
+                body.Controls.AddRange(new Control[] { cap, kind, th, autoT, ord, dec, lang, autoUpd });
 
                 // The live map key, entered here as well as inside AutoCAD. It goes through the same KeyStore, so the tool reads
                 // exactly what is saved here; the box is masked, the key is never written to a log or shown again, and an empty
                 // box leaves a saved key alone.
-                f.Controls.Add(L("Live map key (Esri)", 18, 322, 300, Bold));
+                body.Controls.Add(L("Live map key (Esri)", 18, 322, 300, Bold));
                 var keyState = L("", 18, 348, 500, Sub, Dim);
-                f.Controls.Add(keyState);
+                body.Controls.Add(keyState);
                 var keyBox = new TextBox { Left = 18, Top = 372, Width = 300, BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle, UseSystemPasswordChar = true, Font = Body };
                 var saveKey = B("Save key", 326, 370, 0, true, 30);
                 var delKey = B("Remove key", 18, 406, 0, false, 30);
                 var openKey = B("Get a key...", 128, 406, 0, false, 30);
-                f.Controls.AddRange(new Control[] { keyBox, saveKey, delKey, openKey });
+                body.Controls.AddRange(new Control[] { keyBox, saveKey, delKey, openKey });
                 var keyNote = L("", 18, 440, 500, Sub, Dim); keyNote.Height = 26;
                 var guide = L("1. Sign up free at location.arcgis.com, then in the portal: New item > Developer credentials > API key credentials.\n2. Choose Public application, tick both Basemaps privileges (Static basemap tiles and Basemap styles service), set the expiry to a year, and copy the key (Esri shows it once).\n3. Paste it above and press Save key.", 18, 470, 500, Sub, Dim);
-                guide.Height = 62;
-                var terms = new CheckBox { Left = 18, Top = 538, Width = 500, Height = 34, Text = "I accept the map terms: the imagery is for viewing only, I will not trace or digitize from it, and I keep the Esri credit line.", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("terms", 0) == 1 };
-                var flip = new CheckBox { Left = 18, Top = 576, Width = 500, Text = "Flip the image rows (only if a map ever looks upside down)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("flipRows", 1) == 1 };
-                f.Controls.AddRange(new Control[] { keyNote, guide, terms, flip });
-                f.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 612, 320));
-                var opac = new NumericUpDown { Left = 350, Top = 609, Width = 70, Height = 26, Minimum = 10, Maximum = 100, Value = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
-                f.Controls.Add(opac);
+                guide.Height = 84;
+                var terms = new CheckBox { Left = 18, Top = 560, Width = 500, Height = 34, Text = "I accept the map terms: the imagery is for viewing only, I will not trace or digitize from it, and I keep the Esri credit line.", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("terms", 0) == 1 };
+                var flip = new CheckBox { Left = 18, Top = 600, Width = 500, Text = "Flip the image rows (only if a map ever looks upside down)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("flipRows", 1) == 1 };
+                body.Controls.AddRange(new Control[] { keyNote, guide, terms, flip });
+                body.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 640, 320));
+                var opac = new NumericUpDown { Left = 350, Top = 637, Width = 70, Height = 26, Minimum = 10, Maximum = 100, Value = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                body.Controls.Add(opac);
                 Action showKeyState = () =>
                 {
                     bool has = false; try { has = KeyStore.HasEsriKey; } catch { }
                     keyState.Text = has ? "A map key is saved on this computer." : "No map key is saved yet.";
                     keyState.ForeColor = has ? Text : Color.FromArgb(255, 200, 90);
-                    delKey.Enabled = has;
+                    delKey.BackColor = has ? Accent2 : Card;   // never greyed: a greyed button on dark is unreadable
                 };
                 showKeyState();
                 saveKey.Click += (s2, e2) =>
@@ -534,12 +549,13 @@ namespace BPlus.LiveMap.Setup
                 };
                 delKey.Click += (s2, e2) =>
                 {
+                    if (!KeyStore.HasEsriKey) { keyNote.ForeColor = Color.FromArgb(255, 200, 90); keyNote.Text = "There is no saved key to remove."; return; }
                     try { KeyStore.SetEsri(""); keyNote.ForeColor = Dim; keyNote.Text = "The saved key was removed."; showKeyState(); }
                     catch (Exception ex) { keyNote.Text = "Could not remove the key: " + ex.Message; }
                 };
                 openKey.Click += (s2, e2) => Open("https://location.arcgis.com/");
-                var ok = B("Save", 18, 652, 110, true); var cancel = B("Cancel", 138, 652, 110);
-                f.Controls.AddRange(new Control[] { ok, cancel });
+                var ok = B("Save", 18, 8, 110, true); var cancel = B("Cancel", 138, 8, 110);
+                body.Controls.AddRange(new Control[] { ok, cancel });
                 ok.Click += (s, e) =>
                 {
                     double h; int capMb;
@@ -556,6 +572,7 @@ namespace BPlus.LiveMap.Setup
                 cancel.Click += (s, e) => f.DialogResult = DialogResult.Cancel;
                 foreach (var b in new[] { saveKey, delKey, openKey }) b.Width = Math.Max(90, TextRenderer.MeasureText(b.Text, b.Font).Width + 30);
                 openKey.Left = delKey.Right + 10;
+                bar.Controls.AddRange(new Control[] { ok, cancel });
                 f.AcceptButton = ok; f.CancelButton = cancel;
 
                 var design = DesignOf(f);
@@ -569,9 +586,10 @@ namespace BPlus.LiveMap.Setup
                     float sc = dpiSc * widthFit; fontK *= widthFit;
                     PlaceFromDesign(f, design, sc);
                     ApplyFonts(f, fonts, fontK);
-                    int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(698 * sc), wa.Height - 40);
+                    int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(740 * sc), wa.Height - 40);
                     f.ClientSize = new Size(w, h);
-                    f.AutoScrollMinSize = new Size(w, (int)Math.Ceiling(698 * sc));
+                    // the body scrolls down only; the Save and Cancel bar is always in view
+                    body.AutoScrollMinSize = new Size(0, (int)Math.Ceiling(680 * sc));
                     f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
                 };
                 f.Load += (s0, e0) => sizeUp();
