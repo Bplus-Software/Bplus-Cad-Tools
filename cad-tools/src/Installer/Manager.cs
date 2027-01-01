@@ -91,7 +91,7 @@ namespace BPlus.LiveMap.Setup
             {
                 Text = "B+ CAD Tools", BackColor = Bar, ForeColor = Text, Font = Body,
                 FormBorderStyle = FormBorderStyle.FixedSingle, MaximizeBox = false, StartPosition = FormStartPosition.CenterScreen,
-                ClientSize = new Size(660, 822), ShowInTaskbar = true, ShowIcon = true,
+                ClientSize = new Size(660, 786), ShowInTaskbar = true, ShowIcon = true,
                 // The window scales itself once, from the real DPI, below. Windows' own scaling is off so nothing is scaled twice.
                 AutoScaleMode = AutoScaleMode.None
             };
@@ -110,14 +110,16 @@ namespace BPlus.LiveMap.Setup
             var sub = L("Version " + Version + "  -  for AutoCAD and Civil 3D 2021 to 2026, for this Windows user", 93, 58, 540, Sub, Dim);
             body.Controls.AddRange(new Control[] { logo, title, sub });
 
-            var state = Pane(20, 98, 620, 168);
-            var found = L("", 18, 14, 560, Bold);
+            var state = Pane(20, 98, 620, 132);
+            var found = L("", 18, 14, 560, Bold);   // 18 side, 14 top: the card keeps the same padding all round
             var addedLbl = L("", 18, 40, 560, Body, Dim);
             var hint = L("", 18, 64, 570, Sub, Dim); hint.Height = 34;
             var addBtn = B("Add to AutoCAD", 18, 90, 0, true);
             var updBtn = B("Check for updates", 190, 90, 0);
             var setBtn = B("Settings...", 362, 90, 0);
-            var answer = L("", 18, 128, 580, Sub, Dim); answer.Height = 34;
+            // The answer to a press takes the hint's own line and only when it has something to say, so the card keeps even
+            // padding and never shows a hole.
+            var answer = L("", 18, 64, 570, Sub, Dim); answer.Height = 26; answer.Visible = false;
             state.Controls.AddRange(new Control[] { found, addedLbl, hint, addBtn, updBtn, setBtn, answer });
             body.Controls.Add(state);
 
@@ -142,7 +144,7 @@ namespace BPlus.LiveMap.Setup
             };
             refresh();
 
-            var toolsCard = Pane(20, 278, 620, 306);
+            var toolsCard = Pane(20, 242, 620, 306);
             toolsCard.Controls.Add(L("Tools in AutoCAD", 18, 12, 300, Bold));
             toolsCard.Controls.Add(L("Untick a tool to take it off the ribbon. Tick it again to bring it back: nothing is removed or lost.", 18, 36, 580, Sub, Dim));
             var list = new CheckedListBox
@@ -199,7 +201,7 @@ namespace BPlus.LiveMap.Setup
             toolsCard.Controls.AddRange(new Control[] { list, emptyNote, detail, saveTools, toolsNote });
             body.Controls.Add(toolsCard);
 
-            var about = Pane(20, 596, 620, 150);
+            var about = Pane(20, 560, 620, 150);
             about.Controls.Add(L("B+ CAD Tools " + Version, 18, 12, 300, Bold));
             about.Controls.Add(L("Early experimental version for AutoCAD and Civil 3D 2021 to 2026.", 18, 34, 560, Sub, Dim));
             about.Controls.Add(Link("Updates: github.com/Bplus-Software/Bplus-Cad-Tools", Releases, 18, 58, 560));
@@ -209,7 +211,7 @@ namespace BPlus.LiveMap.Setup
             about.Controls.Add(Link("Mail me", Mail, 404, 84, 110));
             about.Controls.Add(L("Please pray for my father (Helmi Saadoun): mercy and forgiveness.", 18, 114, 560, Sub, Dim));
             body.Controls.Add(about);
-            body.AutoScrollMinSize = new Size(0, 752);
+            body.AutoScrollMinSize = new Size(0, 716);
 
             var status = L("", 18, 14, 470, Sub, Dim);
             var close = B("Close", 0, 8, 0); fit(close);
@@ -238,10 +240,10 @@ namespace BPlus.LiveMap.Setup
                 updBtn.Left = addBtn.Right + (int)Math.Round(12 * sc); setBtn.Left = updBtn.Right + (int)Math.Round(12 * sc);
                 toolsNote.Left = saveTools.Right + (int)Math.Round(12 * sc);
                 var wa = wa0;
-                int w = Math.Min((int)Math.Ceiling(660 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(822 * sc), wa.Height - 40);
+                int w = Math.Min((int)Math.Ceiling(660 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(786 * sc), wa.Height - 40);
                 f.Size = new Size(w + (f.Width - f.ClientSize.Width), h + (f.Height - f.ClientSize.Height));
                 f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
-                body.AutoScrollMinSize = new Size(0, (int)Math.Ceiling(752 * sc));
+                body.AutoScrollMinSize = new Size(0, (int)Math.Ceiling(716 * sc));
                 place();
             };
             f.Load += (s, e) => sizeUp();
@@ -268,7 +270,7 @@ namespace BPlus.LiveMap.Setup
                 refresh();
             };
 
-            Action<string> say = t => { status.Text = t; answer.Text = t; };
+            Action<string> say = t => { status.Text = t; answer.Text = t; answer.Visible = t.Length > 0; hint.Visible = t.Length == 0; };
             updBtn.Click += (s, e) =>
             {
                 updBtn.Enabled = false; say("Checking GitHub for a newer version..."); Application.DoEvents();
