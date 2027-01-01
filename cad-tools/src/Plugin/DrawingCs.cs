@@ -123,7 +123,9 @@ namespace BPlus.LiveMap
             try
             {
                 int mine = LoadEpsg(db), theirs = DrawingSystem(db);
-                if (theirs > 0 && mine > 0 && theirs != mine)
+                if (theirs > 0 && CoordSys.FromEpsg(theirs) == null)
+                    PickedProvider.Note = Ar.T("The drawing is set to EPSG:") + theirs + Ar.T(", which this tool cannot convert. Choose the matching system with the Coordinate system button, or tell me the code so I can add it.");
+                else if (theirs > 0 && mine > 0 && theirs != mine)
                 {
                     var a = CoordSys.FromEpsg(mine); var b = CoordSys.FromEpsg(theirs);
                     PickedProvider.Note = Ar.T("The drawing is set to ") + (b != null ? "EPSG:" + b.Epsg + " " + b.Name : "EPSG:" + theirs)

@@ -1373,6 +1373,8 @@ namespace BPlus.LiveMap
             ["the drawing's GIS setting (CGEOCS "] = "إعداد GIS في الرسم (CGEOCS ", ["the Civil 3D drawing settings ("] = "إعدادات رسم Civil 3D (",
             ["the drawing's geographic data ("] = "بيانات الموقع الجغرافي في الرسم (",
             [". The choice saved here earlier was EPSG:"] = ". الاختيار المحفوظ هنا من قبل كان EPSG:", [", and the drawing's own setting is the one that counts"] = "، وضبط الرسم نفسه هو المعتمد.",
+            [", which this tool cannot convert. Choose the matching system with the Coordinate system button, or tell me the code so I can add it."] = "، والأداة لا تستطيع تحويله. اختر النظام المطابق من زر نظام الإحداثيات، أو أرسل لي الكود لأضيفه.",
+            [", which this tool cannot convert yet. Pick the system that matches it, or send me the code so I can add it."] = "، والأداة لا تستطيع تحويله حاليًا. اختر النظام المطابق له، أو أرسل لي الكود لأضيفه.",
 
         };
 

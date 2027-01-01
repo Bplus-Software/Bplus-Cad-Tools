@@ -116,7 +116,9 @@ namespace BPlus.LiveMap
         {
             if (epsg <= 0) return Ar.T("No coordinate system was found in this drawing: not in its GIS setting, not in the Civil 3D drawing settings, and not in its geographic data. Choose one below and press Apply.");
             var cs = CoordSys.FromEpsg(epsg);
-            string name = cs != null ? "EPSG:" + cs.Epsg + "  " + cs.Name : "EPSG:" + epsg;
+            if (cs == null)
+                return Ar.T("The drawing is set to EPSG:") + epsg + Ar.T(", which this tool cannot convert yet. Pick the system that matches it, or send me the code so I can add it.");
+            string name = "EPSG:" + cs.Epsg + "  " + cs.Name;
             return fromTool
                 ? Ar.T("The drawing names no coordinate system of its own. This tool is using ") + name + Ar.T(", chosen here earlier.")
                 : Ar.T("This drawing is set to ") + name + Ar.T(".");
