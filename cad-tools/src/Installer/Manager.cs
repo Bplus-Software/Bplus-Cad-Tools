@@ -371,22 +371,23 @@ namespace BPlus.LiveMap.Setup
             };
             try { var ic = AppIcon(InstallLogic.DefaultTarget()); if (ic != null) f.Icon = ic; } catch { }
             {
-                f.Controls.Add(L("These are the tool's own settings. A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
+                // One line that fits the dialog at 100 per cent, so it is not cut off at the right on any scale.
+                f.Controls.Add(L("A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
                 f.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
-                var cap = new TextBox { Left = 350, Top = 47, Width = 90, Text = kv.GetInt("capMb", 100).ToString(), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                var cap = new TextBox { Left = 350, Top = 47, Width = 90, Text = kv.GetInt("capMb", 100).ToString(), BackColor = Color.White, ForeColor = Color.Black, BorderStyle = BorderStyle.FixedSingle };
                 f.Controls.Add(L("Map type", 18, 84, 320));
-                var kind = new ComboBox { Left = 350, Top = 81, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Field, ForeColor = Text, FlatStyle = FlatStyle.Flat };
+                var kind = new ComboBox { Left = 350, Top = 81, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.White, ForeColor = Color.Black, FlatStyle = FlatStyle.Flat };
                 kind.Items.AddRange(new object[] { "satellite", "roadmap", "hybrid" }); kind.SelectedItem = kv.Get("kind", "satellite"); if (kind.SelectedIndex < 0) kind.SelectedIndex = 0;
                 f.Controls.Add(L("Text height for labels (metres)", 18, 118, 320));
-                var th = new TextBox { Left = 350, Top = 115, Width = 90, Text = kv.Get("textHeight", "1"), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                var th = new TextBox { Left = 350, Top = 115, Width = 90, Text = kv.Get("textHeight", "1"), BackColor = Color.White, ForeColor = Color.Black, BorderStyle = BorderStyle.FixedSingle };
                 var autoT = new CheckBox { Left = 18, Top = 148, Width = 500, Text = "Text height automatic from the drawing scale", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoText", 1) == 1 };
                 f.Controls.Add(L("Point file order", 18, 184, 320));
-                var ord = new ComboBox { Left = 350, Top = 181, Width = 120, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Field, ForeColor = Text, FlatStyle = FlatStyle.Flat };
+                var ord = new ComboBox { Left = 350, Top = 181, Width = 120, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.White, ForeColor = Color.Black, FlatStyle = FlatStyle.Flat };
                 ord.Items.AddRange(new object[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }); ord.SelectedItem = kv.Get("pointOrder", "PENZD"); if (ord.SelectedIndex < 0) ord.SelectedIndex = 0;
                 f.Controls.Add(L("Decimals in exports", 18, 218, 320));
-                var dec = new NumericUpDown { Left = 350, Top = 215, Width = 70, Minimum = 0, Maximum = 8, Value = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                var dec = new NumericUpDown { Left = 350, Top = 215, Width = 70, Minimum = 0, Maximum = 8, Value = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))), BackColor = Color.White, ForeColor = Color.Black, BorderStyle = BorderStyle.FixedSingle };
                 f.Controls.Add(L("Language", 18, 252, 320));
-                var lang = new ComboBox { Left = 350, Top = 249, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Field, ForeColor = Text, FlatStyle = FlatStyle.Flat };
+                var lang = new ComboBox { Left = 350, Top = 249, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.White, ForeColor = Color.Black, FlatStyle = FlatStyle.Flat };
                 lang.Items.AddRange(new object[] { "auto", "ar", "en" }); lang.SelectedItem = kv.Get("language", "auto"); if (lang.SelectedIndex < 0) lang.SelectedIndex = 0;
                 var autoUpd = new CheckBox { Left = 18, Top = 284, Width = 500, Text = "Check for updates when AutoCAD starts (at most once a day)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoUpdate", 1) == 1 };
                 f.Controls.AddRange(new Control[] { cap, kind, th, autoT, ord, dec, lang, autoUpd });

@@ -1,1 +1,1 @@
-f0f87562c1963b89faff57325feb4e88553165d608fa042204346debe8914fdf  BPlusCadTools-Setup.exe
+78a48dac365c58ce777d466359ec18b2c22055dfa25e5e32076ff3d66d448995  BPlusCadTools-Setup.exe
