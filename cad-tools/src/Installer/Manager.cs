@@ -380,10 +380,9 @@ namespace BPlus.LiveMap.Setup
                 if (root.IsHandleCreated)
                 {
                     AllowDarkModeForWindow(root.Handle, true);
-                    // A themed text box or dropdown paints its own white background whatever colour it is given, so those are
-                    // taken off Windows' theme and drawn in the window's colours. Lists and scrollbars keep the dark theme.
-                    bool ownPaint = root is TextBox || root is ComboBox || root is NumericUpDown;
-                    SetWindowTheme(root.Handle, ownPaint ? "" : "DarkMode_Explorer", ownPaint ? "" : null);
+                    // Lists, fields and scrollbars take the dark theme. (Taking the theme off a field to force its background
+                    // hung the window on the test machine, so the fields keep the theme and their own colour.)
+                    SetWindowTheme(root.Handle, "DarkMode_Explorer", null);
                 }
             }
             catch { }
