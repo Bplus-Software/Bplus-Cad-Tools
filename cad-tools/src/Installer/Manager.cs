@@ -130,6 +130,8 @@ namespace BPlus.LiveMap.Setup
                 hint.Text = added ? "Nothing else is needed. Update it here whenever a newer version is out."
                                   : "Press Add to AutoCAD and the tab appears the next time AutoCAD or Civil 3D starts.";
                 addBtn.Enabled = !added && best != null;
+                // A disabled button is drawn in grey by Windows, so on the blue it read as broken text; it goes dark instead.
+                addBtn.BackColor = addBtn.Enabled ? Accent : Accent2;
                 addBtn.Text = added ? "Added" : "Add to AutoCAD"; fit(addBtn);
             };
             refresh();
@@ -151,7 +153,9 @@ namespace BPlus.LiveMap.Setup
                 int i = list.Items.Add(t[2]);
                 list.SetItemChecked(i, !hiddenNow.Contains(t[1]));
             }
-            if (tools.Count == 0) list.Items.Add("Start AutoCAD or Civil 3D once, then open this window again to see the tool list.");
+            var emptyNote = L("Start AutoCAD or Civil 3D once, then open this window again to see the tool list.", 20, 66, 580, Sub, Dim);
+            emptyNote.Height = 40;
+            if (tools.Count == 0) list.Visible = false; else emptyNote.Visible = false;
             list.SelectedIndexChanged += (s2, e2) =>
             {
                 int i = list.SelectedIndex;
@@ -160,7 +164,7 @@ namespace BPlus.LiveMap.Setup
             if (list.Items.Count > 0) list.SelectedIndex = 0;
             var saveTools = B("Save the tool list", 18, 264, 0, true, 30); fit(saveTools);
             var toolsNote = L("", saveTools.Right + 12, 270, 410, Sub, Dim);
-            toolsCard.Controls.AddRange(new Control[] { list, detail, saveTools, toolsNote });
+            toolsCard.Controls.AddRange(new Control[] { list, emptyNote, detail, saveTools, toolsNote });
             body.Controls.Add(toolsCard);
 
             var about = Pane(20, 560, 620, 150);
@@ -187,13 +191,17 @@ namespace BPlus.LiveMap.Setup
             // The window's own size follows the real DPI, then is capped to the work area; the body scrolls if the rows are taller.
             Action sizeUp = () =>
             {
+                var wa0 = WorkArea(f);
                 float sc = DpiScale(f, scale);
+                // A window wider than the screen would have to be dragged sideways to read; it is brought down to fit instead,
+                // and only the height is left to scroll.
+                sc = Math.Min(sc, Math.Max(0.9f, (wa0.Width - 20) / 660f));
                 PlaceFromDesign(f, design, sc);
                 // The buttons are as wide as their own text, measured after the scale, so no label can be cut off.
                 fit(addBtn); fit(updBtn); fit(setBtn); fit(saveTools); fit(close);
                 updBtn.Left = addBtn.Right + (int)Math.Round(12 * sc); setBtn.Left = updBtn.Right + (int)Math.Round(12 * sc);
                 toolsNote.Left = saveTools.Right + (int)Math.Round(12 * sc);
-                var wa = WorkArea(f);
+                var wa = wa0;
                 int w = Math.Min((int)Math.Ceiling(660 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(786 * sc), wa.Height - 40);
                 f.Size = new Size(w + (f.Width - f.ClientSize.Width), h + (f.Height - f.ClientSize.Height));
                 f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
@@ -385,7 +393,7 @@ namespace BPlus.LiveMap.Setup
                 var ord = new ComboBox { Left = 350, Top = 181, Width = 120, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.White, ForeColor = Color.Black, FlatStyle = FlatStyle.Flat };
                 ord.Items.AddRange(new object[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }); ord.SelectedItem = kv.Get("pointOrder", "PENZD"); if (ord.SelectedIndex < 0) ord.SelectedIndex = 0;
                 f.Controls.Add(L("Decimals in exports", 18, 218, 320));
-                var dec = new NumericUpDown { Left = 350, Top = 215, Width = 70, Minimum = 0, Maximum = 8, Value = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))), BackColor = Color.White, ForeColor = Color.Black, BorderStyle = BorderStyle.FixedSingle };
+                var dec = new NumericUpDown { Left = 350, Top = 212, Width = 70, Height = 26, Minimum = 0, Maximum = 8, Value = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))), BackColor = Color.White, ForeColor = Color.Black, BorderStyle = BorderStyle.FixedSingle };
                 f.Controls.Add(L("Language", 18, 252, 320));
                 var lang = new ComboBox { Left = 350, Top = 249, Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.White, ForeColor = Color.Black, FlatStyle = FlatStyle.Flat };
                 lang.Items.AddRange(new object[] { "auto", "ar", "en" }); lang.SelectedItem = kv.Get("language", "auto"); if (lang.SelectedIndex < 0) lang.SelectedIndex = 0;
@@ -411,9 +419,9 @@ namespace BPlus.LiveMap.Setup
                 var design = DesignOf(f);
                 Action sizeUp = () =>
                 {
-                    float sc = DpiScale(f, PreviewScale);
-                    PlaceFromDesign(f, design, sc);
                     var wa = WorkArea(f);
+                    float sc = Math.Min(DpiScale(f, PreviewScale), Math.Max(0.9f, (wa.Width - 20) / 540f));
+                    PlaceFromDesign(f, design, sc);
                     int w = Math.Min((int)Math.Ceiling(540 * sc), wa.Width - 20), h = Math.Min((int)Math.Ceiling(420 * sc), wa.Height - 40);
                     f.ClientSize = new Size(w, h);
                     f.AutoScrollMinSize = new Size(w, (int)Math.Ceiling(420 * sc));
