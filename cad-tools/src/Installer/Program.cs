@@ -148,7 +148,7 @@ namespace BPlus.LiveMap.Setup
                 bool waitSet = wi >= 0 && wi + 1 < args.Length && int.TryParse(args[wi + 1], out wsec) && wsec > 0;
                 if (waitSet) CadWaitSeconds = wsec;
                 if (waitSet) Log("AutoCAD wait set to " + CadWaitSeconds + " seconds (test only).");
-                if (!silent || waitSet) { if (confirmed) System.Threading.Thread.Sleep(1500); if (!CloseCad(reopen)) { Log("Cancelled while waiting for AutoCAD to close."); MessageBox.Show(Tr("The update was not installed because AutoCAD was still open. Your current version is unchanged."), "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Information); return 1; } }
+                if (!silent || waitSet) { if (confirmed) System.Threading.Thread.Sleep(1500); if (!CloseCad(reopen)) { Log("Cancelled while waiting for AutoCAD to close."); if (!silent) MessageBox.Show(Tr("The update was not installed because AutoCAD was still open. Your current version is unchanged."), "B+ CAD Tools", MessageBoxButtons.OK, MessageBoxIcon.Information); return 1; } }
                 Log("Install started. Installer " + Assembly.GetExecutingAssembly().GetName().Version + ", OS " + Environment.OSVersion);
                 InstallLogic.RemoveLegacy(InstallLogic.LegacyTarget(), Log);
                 try { Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstKey, false); } catch { }
