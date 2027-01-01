@@ -122,7 +122,10 @@ namespace BPlus.LiveMap
             Guard("BPPICK", () =>
             {
                 var doc = Doc; var ed = doc.Editor; var pts = new List<double[]>();
-                var cs = CoordSys.FromEpsg(DrawingCs.LoadEpsg(doc.Database)); if (cs != null) cs.UnitToMetre = DrawingCs.LengthToMetre(doc.Database);
+                // The drawing's own system when it has one, not only a choice saved here earlier: a drawing set up in Civil 3D has
+                // never been through this dialog.
+                string csWhere; bool csTool; int csEpsg = DrawingCs.CurrentFor(doc.Database, out csWhere, out csTool);
+                var cs = CoordSys.FromEpsg(csEpsg); if (cs != null) cs.UnitToMetre = DrawingCs.LengthToMetre(doc.Database);
                 var p = PickChain(ed, "Pick a point: ", "Pick the next point", 1, "finish"); if (p == null) return;
                 var rows = new List<string[]>(); int k = 0; var inv = CultureInfo.InvariantCulture;
                 foreach (var q in p)

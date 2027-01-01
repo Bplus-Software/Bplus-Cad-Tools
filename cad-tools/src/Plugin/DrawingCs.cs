@@ -192,9 +192,15 @@ namespace BPlus.LiveMap
         /// <summary>The same, and where it was found, in words fit for the screen.</summary>
         public static int DrawingSystem(Database db, out string where)
         {
+            // The Civil 3D drawing settings first: that is the window he sets and checks, and it is the drawing's own statement of
+            // its zone. CGEOCS is the Map-level copy of the same thing; it is used when Civil 3D has nothing, and a disagreement
+            // is said out loud rather than silently resolved.
             where = null;
-            int epsg = Cgeocs(db, out where);
-            if (epsg == 0) epsg = CivilZone(db, out where);
+            string cw = null; int cge = Cgeocs(db, out cw);
+            int epsg = CivilZone(db, out where);
+            if (epsg == 0) { where = cw; return cge; }
+            if (cge > 0 && cge != epsg)
+                where += Ar.T(". The drawing's GIS setting says EPSG:") + cge + Ar.T(", and the Civil 3D drawing settings are the ones used");
             return epsg;
         }
 

@@ -161,7 +161,7 @@ namespace BPlus.LiveMap
             Guard("BPCONVCS", () =>
             {
                 var doc = Doc; var ed = doc.Editor; var db = doc.Database; double unit = DrawingCs.LengthToMetre(db);
-                var st = new ConvState(); int cur = DrawingCs.LoadEpsg(db); st.From = cur > 0 ? cur : 32638; st.To = st.From == 4326 ? 32638 : 4326;
+                var st = new ConvState(); string w0; bool t0; int cur = DrawingCs.CurrentFor(db, out w0, out t0); st.From = cur > 0 ? cur : 32638; st.To = st.From == 4326 ? 32638 : 4326;
                 st.Ids = Sel.Peek(ed);
                 while (true)
                 {

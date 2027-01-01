@@ -133,7 +133,7 @@ namespace BPlus.LiveMap
         {
             Guard("BPGMAPCS", () =>
             {
-                var doc = Doc; int prevPick = DrawingCs.LoadEpsg(doc.Database); int epsg = CsPicker.Ask(); if (epsg <= 0) return;
+                var doc = Doc; string pw; bool pt; int prevPick = DrawingCs.CurrentFor(doc.Database, out pw, out pt); int epsg = CsPicker.Ask(); if (epsg <= 0) return;
                 var cs = CoordSys.FromEpsg(epsg); if (cs == null) return;
                 int o = AssignCs.Offer(doc, cs, prevPick); if (o == 0) return;
                 if (o != 3) using (doc.LockDocument()) DrawingCs.SaveEpsg(doc.Database, epsg);
