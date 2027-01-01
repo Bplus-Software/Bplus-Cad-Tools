@@ -185,43 +185,157 @@ namespace BPlus.LiveMap
         /// <summary>What the drawing itself says its coordinate system is, from every place AutoCAD and Civil 3D keep it:
         /// the Map/Civil CGEOCS setting, the Civil 3D drawing settings zone, and the drawing's geographic data. Returns 0 when
         /// none of them names a system this tool knows.</summary>
-        public static int DrawingSystem(Database db)
+        public static int DrawingSystem(Database db) { string w; return DrawingSystem(db, out w); }
+
+        /// <summary>The same, and where it was found, in words fit for the screen.</summary>
+        public static int DrawingSystem(Database db, out string where)
         {
-            int epsg = 0;
-            try
+            where = null;
+            int epsg = Cgeocs(db, out where);
+            if (epsg == 0) epsg = CivilZone(db, out where);
+            return epsg;
+        }
+
+        /// <summary>The system the tool is using in this drawing, and where it came from: what the drawing itself says first
+        /// (CGEOCS, then the Civil 3D drawing settings, then its geographic data), and only then the choice saved here earlier,
+        /// because the drawing's own setting wins. This is what the Coordinate system dialog opens on.</summary>
+        public static int CurrentFor(Database db, out string where, out bool fromTool)
+        {
+            fromTool = false;
+            int epsg = DrawingSystem(db, out where);
+            if (epsg == 0) epsg = GeoDataEpsg(db, out where);
+            if (epsg > 0)
             {
-                object v = AcApp.GetSystemVariable("CGEOCS");
-                string code = v as string; if (code != null) { int e2 = Core.AutodeskCs.ToEpsg(code); if (e2 > 0) { epsg = e2; PickedProvider.Note = Ar.T("Coordinate system read from the drawing: ") + code.Trim(); } }
+                int saved = LoadEpsg(db);
+                if (saved > 0 && saved != epsg) where += Ar.T(". The choice saved here earlier was EPSG:") + saved + Ar.T(", and the drawing's own setting is the one that counts");
             }
-            catch (Exception e) { Log.Write("CGEOCS: " + e.Message); }
             if (epsg == 0)
             {
-                string zone = CivilZone();
-                if (!string.IsNullOrEmpty(zone)) { int e3 = Core.AutodeskCs.ToEpsg(zone); if (e3 > 0) { epsg = e3; PickedProvider.Note = Ar.T("Coordinate system read from the Civil 3D drawing settings: ") + zone.Trim(); } }
+                int saved = LoadEpsg(db);
+                if (saved > 0) { where = Ar.T("chosen in this drawing by B+ CAD Tools earlier"); fromTool = true; return saved; }
             }
             return epsg;
         }
 
-        /// <summary>The zone name in Civil 3D's own drawing settings, read without a hard reference to Civil 3D so plain AutoCAD
-        /// is unaffected.</summary>
-        static string CivilZone()
+        /// <summary>CGEOCS: the GIS coordinate system assigned to the drawing file (AutoCAD Map and Civil 3D keep it, saved in
+        /// the drawing, read-only, and "None" when the drawing has none).</summary>
+        static int Cgeocs(Database db, out string where)
         {
+            where = null;
             try
             {
-                var t = Type.GetType("Autodesk.Civil.ApplicationServices.CivilApplication, AeccDbMgd", false);
-                if (t == null) return null;
-                var active = t.GetProperty("ActiveDocument", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                object doc = active == null ? null : active.GetValue(null, null);
-                if (doc == null) return null;
-                var settings = doc.GetType().GetProperty("Settings"); object st = settings == null ? null : settings.GetValue(doc, null);
-                var drawing = st == null ? null : st.GetType().GetProperty("DrawingSettings"); object ds = drawing == null ? null : drawing.GetValue(st, null);
-                var uz = ds == null ? null : ds.GetType().GetProperty("UnitZoneSettings"); object uzs = uz == null ? null : uz.GetValue(ds, null);
-                if (uzs == null) return null;
-                var code = uzs.GetType().GetProperty("CoordinateSystemCode"); object c = code == null ? null : code.GetValue(uzs, null);
-                string s = c as string;
-                return string.IsNullOrWhiteSpace(s) ? null : s;
+                string code = Convert.ToString(AcApp.GetSystemVariable("CGEOCS"));
+                if (string.IsNullOrWhiteSpace(code) || code.Trim().Equals("None", StringComparison.OrdinalIgnoreCase))
+                { Log.Write("CGEOCS is empty or None: the drawing has no GIS coordinate system assigned."); return 0; }
+                int epsg = GeoAccess.EpsgOf(code); if (epsg == 0) epsg = Core.AutodeskCs.ToEpsg(code);
+                if (epsg > 0) { where = Ar.T("the drawing's GIS setting (CGEOCS ") + code.Trim() + ")"; PickedProvider.Note = Ar.T("Coordinate system read from the drawing: ") + code.Trim(); return epsg; }
+                Log.Write("CGEOCS says '" + code.Trim() + "', which this tool does not recognise.");
             }
-            catch (Exception e) { Log.Write("Civil 3D zone: " + e.Message); return null; }
+            catch (Exception e) { Log.Write("CGEOCS: " + e.GetType().Name + " " + e.Message); }
+            return 0;
+        }
+
+        /// <summary>The Civil 3D drawing settings zone (Settings, Drawing settings, Units and zone). Reached through the
+        /// documented CivilDocument.GetCivilDocument(Database), which takes the drawing itself, and then Settings (SettingsRoot),
+        /// DrawingSettings (SettingsDrawing), UnitZoneSettings (SettingsUnitZone) and CoordinateSystemCode. Reflection keeps plain
+        /// AutoCAD free of a hard Civil 3D reference; every step logs its name so a failure says where it stopped.</summary>
+        static int CivilZone(Database db, out string where)
+        {
+            where = null;
+            try
+            {
+                object civil = null;
+                var docType = CivilType("Autodesk.Civil.ApplicationServices.CivilDocument");
+                if (docType != null)
+                {
+                    var get = docType.GetMethod("GetCivilDocument", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, new[] { typeof(Database) }, null);
+                    if (get != null) { try { civil = get.Invoke(null, new object[] { db }); } catch (Exception e) { Log.Write("CivilDocument.GetCivilDocument: " + Unwrap(e)); } }
+                    else Log.Write("CivilDocument has no static GetCivilDocument(Database).");
+                }
+                if (civil == null)
+                {
+                    var appType = CivilType("Autodesk.Civil.ApplicationServices.CivilApplication");
+                    var active = appType == null ? null : appType.GetProperty("ActiveDocument", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    if (active != null) { try { civil = active.GetValue(null, null); } catch (Exception e) { Log.Write("CivilApplication.ActiveDocument: " + Unwrap(e)); } }
+                }
+                if (civil == null) { Log.Write("Civil 3D is not available in this session, so its drawing settings cannot be read."); return 0; }
+
+                object settings = Prop(civil, "Settings", "CivilDocument.Settings");
+                object drawing = Prop(settings, "DrawingSettings", "SettingsRoot.DrawingSettings");
+                object zone = Prop(drawing, "UnitZoneSettings", "SettingsDrawing.UnitZoneSettings");
+                string code = Prop(zone, "CoordinateSystemCode", "SettingsUnitZone.CoordinateSystemCode") as string;
+                if (string.IsNullOrWhiteSpace(code)) { Log.Write("The Civil 3D drawing settings hold no coordinate system code."); return 0; }
+                int epsg = GeoAccess.EpsgOf(code); if (epsg == 0) epsg = Core.AutodeskCs.ToEpsg(code);
+                if (epsg > 0) { where = Ar.T("the Civil 3D drawing settings (") + code.Trim() + ")"; PickedProvider.Note = Ar.T("Coordinate system read from the Civil 3D drawing settings: ") + code.Trim(); return epsg; }
+                Log.Write("The Civil 3D zone '" + code.Trim() + "' is not recognised by this tool.");
+            }
+            catch (Exception e) { Log.Write("Civil 3D drawing settings: " + Unwrap(e)); }
+            return 0;
+        }
+
+        /// <summary>The drawing's geographic data object (what MAPCSASSIGN and Civil 3D write): its coordinate system is a full
+        /// XML definition, and the name or id inside it is what tells us the system.</summary>
+        static int GeoDataEpsg(Database db, out string where)
+        {
+            where = null;
+            try
+            {
+                ObjectId gid; string state;
+                if (!GeoAccess.TryGet(db, out gid, out state) || gid.IsNull) { Log.Write("No geographic data in the drawing (" + state + ")."); return 0; }
+                string cs = "";
+                using (var tr = db.TransactionManager.StartTransaction())
+                {
+                    var g = (GeoLocationData)tr.GetObject(gid, OpenMode.ForRead);
+                    try { cs = g.CoordinateSystem ?? ""; } catch (Exception e) { Log.Write("GeoLocationData.CoordinateSystem: " + e.Message); }
+                    tr.Commit();
+                }
+                if (string.IsNullOrWhiteSpace(cs)) { Log.Write("The drawing's geographic data holds no coordinate system definition."); return 0; }
+                int epsg = GeoAccess.EpsgOf(cs); if (epsg == 0) epsg = Core.AutodeskCs.ToEpsg(cs);
+                if (epsg > 0) { where = Ar.T("the drawing's geographic data (") + ShortCs(cs) + ")"; return epsg; }
+                Log.Write("The drawing's geographic data holds a system this tool does not recognise: " + ShortCs(cs));
+            }
+            catch (Exception e) { Log.Write("Geographic data: " + Unwrap(e)); }
+            return 0;
+        }
+
+        /// <summary>One line for the check command: what every place in the drawing says, so a drawing where nothing is found can
+        /// be diagnosed on the machine that has it.</summary>
+        public static string Diagnose(Database db)
+        {
+            var sb = new System.Text.StringBuilder();
+            string raw; try { raw = Convert.ToString(AcApp.GetSystemVariable("CGEOCS")); } catch (Exception e) { raw = "error " + e.GetType().Name; }
+            sb.Append("CGEOCS='" + raw + "'");
+            string w; int z = CivilZone(db, out w); sb.Append(" | civil3d " + (z > 0 ? "EPSG:" + z + " (" + w + ")" : "none"));
+            int g = GeoDataEpsg(db, out w); sb.Append(" | geodata " + (g > 0 ? "EPSG:" + g : "none"));
+            try { ObjectId id; string st; GeoAccess.TryGet(db, out id, out st); sb.Append(" [" + st + "]"); } catch { }
+            int saved = LoadEpsg(db); sb.Append(" | bplus " + (saved > 0 ? "EPSG:" + saved : "none"));
+            int cur = CurrentFor(db, out w, out bool tool); sb.Append(" | used " + (cur > 0 ? "EPSG:" + cur + " from " + w : "none"));
+            return sb.ToString();
+        }
+
+        static string Unwrap(Exception e)
+        {
+            var t = e as System.Reflection.TargetInvocationException;
+            var in0 = t != null && t.InnerException != null ? t.InnerException : e;
+            return in0.GetType().Name + " " + in0.Message;
+        }
+
+        static object Prop(object o, string name, string what)
+        {
+            if (o == null) { Log.Write("Civil 3D: " + what + " not reached (the step before it returned nothing)."); return null; }
+            var p = o.GetType().GetProperty(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            if (p == null) { Log.Write("Civil 3D: " + o.GetType().FullName + " has no property " + name + "."); return null; }
+            try { return p.GetValue(o, null); } catch (Exception e) { Log.Write("Civil 3D " + what + ": " + Unwrap(e)); return null; }
+        }
+
+        static Type CivilType(string fullName)
+        {
+            Type t = null;
+            try { t = Type.GetType(fullName + ", AeccDbMgd", false); } catch { }
+            if (t != null) return t;
+            try { foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) { t = a.GetType(fullName, false); if (t != null) return t; } } catch { }
+            try { t = System.Reflection.Assembly.Load("AeccDbMgd").GetType(fullName, false); } catch { }
+            return t;
         }
 
         static CsProvider PickedFor(Database db)

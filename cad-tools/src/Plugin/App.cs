@@ -15,7 +15,7 @@ namespace BPlus.LiveMap
 {
     public class App : IExtensionApplication
     {
-        public static string Version = "0.4.71-experimental";
+        public static string Version = "0.4.73-experimental";
         public void Initialize()
         {
             try
@@ -234,6 +234,8 @@ namespace BPlus.LiveMap
                 ed.WriteMessage(Ar.T("\nMap source     : ") + MapSourceLine());
                 ed.WriteMessage(Ar.T("\nTerms accepted : ") + (Config.TermsAccepted ? Ar.T("yes") : "no"));
                 ed.WriteMessage(Ar.T("\nCoord system   : ") + (p != null ? p.Description + Ar.T(" (from ") + p.Source + ")" : Ar.T("none yet")));
+                // Every place the drawing keeps a coordinate system, so a drawing where nothing is found can be diagnosed where it is.
+                try { ed.WriteMessage(Ar.T("\nCS sources     : ") + DrawingCs.Diagnose(doc.Database)); } catch (Exception e) { ed.WriteMessage("\nCS sources     : " + e.Message); }
                 ed.WriteMessage(Ar.T("\nPlan view      : ") + (prob == null ? Ar.T("yes") : "no - " + prob));
                 ed.WriteMessage(Ar.T("\nLive map       : ") + (Engine.On ? "on" : Ar.T("off")));
                 ed.WriteMessage(Ar.T("\nRequests/month : ") + Engine.Usage.ThisMonth);

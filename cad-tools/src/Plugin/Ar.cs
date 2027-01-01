@@ -1366,6 +1366,13 @@ namespace BPlus.LiveMap
             ["Coordinate system read from the drawing: "] = "نظام الإحداثيات مقروء من الرسم: ",["Coordinate system read from the Civil 3D drawing settings: "] = "نظام الإحداثيات مقروء من إعدادات رسم Civil 3D: ",
             ["The drawing's coordinate system: "] = "نظام إحداثيات الرسم: ",["Volumes and areas are computed in metres."] = "الحجوم والمساحات تُحسب بالمتر.",
             ["The drawing's geographic record is set to a unit other than metres. The map uses the drawing's own coordinate system, in metres, which is what B+ CAD Tools works in."] = "سجل الإحداثيات الجغرافية في الرسم مضبوط على وحدة غير المتر. الخريطة تستخدم نظام إحداثيات الرسم نفسه بالمتر، وهو ما يعمل به B+ CAD Tools.",
+            ["No coordinate system was found in this drawing: not in its GIS setting, not in the Civil 3D drawing settings, and not in its geographic data. Choose one below and press Apply."] = "لا يوجد نظام إحداثيات في هذا الرسم: لا في إعداد GIS ولا في إعدادات رسم Civil 3D ولا في بيانات الموقع الجغرافي. اختر نظامًا من الأسفل واضغط تطبيق.",
+            ["The drawing names no coordinate system of its own. This tool is using "] = "الرسم لا يحدد نظام إحداثيات من عنده. الأداة تستخدم ", [", chosen here earlier."] = "، وهو اختيار محفوظ هنا من قبل.",
+            ["This drawing is set to "] = "هذا الرسم مضبوط على ", ["Read from: "] = "مقروء من: ",
+            ["chosen in this drawing by B+ CAD Tools earlier"] = "اختيار محفوظ في هذا الرسم من B+ CAD Tools",
+            ["the drawing's GIS setting (CGEOCS "] = "إعداد GIS في الرسم (CGEOCS ", ["the Civil 3D drawing settings ("] = "إعدادات رسم Civil 3D (",
+            ["the drawing's geographic data ("] = "بيانات الموقع الجغرافي في الرسم (",
+            [". The choice saved here earlier was EPSG:"] = ". الاختيار المحفوظ هنا من قبل كان EPSG:", [", and the drawing's own setting is the one that counts"] = "، وضبط الرسم نفسه هو المعتمد.",
 
         };
 

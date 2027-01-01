@@ -15,15 +15,25 @@ namespace BPlus.LiveMap.Core
             if (string.IsNullOrWhiteSpace(code)) return 0;
             string s = code.Trim();
 
-            // A block of XML (the full definition): take its name or its id and read that.
+            // A block of XML (the full definition): take its name, its id, its code, or an EPSG number written inside it.
             if (s.StartsWith("<", StringComparison.Ordinal))
             {
                 var id = Regex.Match(s, "<(?:Projected|Geographic)CoordinateSystemId>([^<]+)</");
                 if (id.Success && ToEpsg(id.Groups[1].Value) > 0) return ToEpsg(id.Groups[1].Value);
                 var nm = Regex.Match(s, "<Name>([^<]+)</Name>");
-                if (nm.Success) return ToEpsg(nm.Groups[1].Value);
+                if (nm.Success && ToEpsg(nm.Groups[1].Value) > 0) return ToEpsg(nm.Groups[1].Value);
+                foreach (var tag in new[] { "Code", "CoordinateSystemCode", "CoordSysCode", "EpsgCode" })
+                {
+                    var cd = Regex.Match(s, "<" + tag + ">([^<]+)</" + tag + ">");
+                    if (cd.Success && ToEpsg(cd.Groups[1].Value) > 0) return ToEpsg(cd.Groups[1].Value);
+                }
                 var wkid = Regex.Match(s, "<(?:Projected|Geographic)CoordinateSystemId>\\s*(\\d{4,6})");
                 if (wkid.Success) return Parse(wkid.Groups[1].Value);
+                // Last: an EPSG number or an Autodesk zone name written anywhere inside the definition.
+                var inText = Regex.Match(s, "EPSG[^0-9<]{0,12}([0-9]{4,5})", RegexOptions.IgnoreCase);
+                if (inText.Success) { int e2 = Parse(inText.Groups[1].Value); if (e2 > 0) return e2; }
+                var anyZone = Regex.Match(s, @"UTM[ _-]*(?:zone)?[ _-]*([0-9]{1,2})[ _-]*([NS])", RegexOptions.IgnoreCase);
+                if (anyZone.Success) { int e3 = Zone(32600, 32700, anyZone); if (e3 > 0) return e3; }
                 return 0;
             }
 
@@ -35,6 +45,7 @@ namespace BPlus.LiveMap.Core
             var utm = Regex.Match(s, @"UTM\s*84\s*[-_ ]\s*(\d{1,2})\s*([NS])", RegexOptions.IgnoreCase);
             if (!utm.Success) utm = Regex.Match(s, @"WGS\s*84\s*[-_ /]*\s*UTM\s*[-_ ]?\s*(\d{1,2})\s*([NS])", RegexOptions.IgnoreCase);
             if (utm.Success) return Zone(32600, 32700, utm);
+
 
             // KSA-GRF17 / GRF17 zone, MTRF-2000 zone.
             var grf = Regex.Match(s, @"GRF\s*17\s*[-_ ]\s*(\d{1,2})\s*([NS])?", RegexOptions.IgnoreCase);
@@ -48,6 +59,11 @@ namespace BPlus.LiveMap.Core
 
             // Aramco Lambert.
             if (s.IndexOf("ARAMCO", StringComparison.OrdinalIgnoreCase) >= 0 && s.IndexOf("LAMBERT", StringComparison.OrdinalIgnoreCase) >= 0) return 2318;
+
+            // Last: the plain name Esri and AutoCAD's own library use ("WGS 84 / UTM zone 37N", "WGS_1984_UTM_Zone_37N").
+            // Every datum-specific name above also contains "UTM zone", so this is the fallback, never the first answer.
+            var utmZone = Regex.Match(s, @"UTM[ _-]*(?:zone)?[ _-]*([0-9]{1,2})[ _-]*([NS])", RegexOptions.IgnoreCase);
+            if (utmZone.Success) { int ez = Zone(32600, 32700, utmZone); if (ez > 0) return ez; }
             return 0;
         }
 
