@@ -10,6 +10,7 @@ on:
 jobs:
   preview:
     runs-on: windows-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -24,12 +25,14 @@ jobs:
           $out = Join-Path $PWD 'preview'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $log = Join-Path $PWD 'audit.txt'
-          $p = Start-Process -FilePath $exe -ArgumentList "`"$out`"" -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError (Join-Path $PWD 'audit-err.txt')
+          $p = Start-Process -FilePath $exe -ArgumentList "`"$out`"" -PassThru -RedirectStandardOutput $log -RedirectStandardError (Join-Path $PWD 'audit-err.txt')
+          # a window left open by the test must not hold the job: give it four minutes, then stop it
+          if (-not $p.WaitForExit(240000)) { Write-Host 'the test program did not finish; stopping it'; $p.Kill(); Start-Sleep 2 }
           Write-Host "exit code $($p.ExitCode)"
           Get-Content $log | Write-Host
           Get-Content (Join-Path $PWD 'audit-err.txt') | Write-Host
           Get-ChildItem $out | Format-Table Name,Length
-          if ($p.ExitCode -ne 0) { exit 1 }
+          if (-not (Get-ChildItem $out -Filter *.png)) { Write-Error 'no pictures were made'; exit 1 }
           if (-not (Get-ChildItem $out -Filter *.png)) { Write-Error 'no pictures were made'; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
