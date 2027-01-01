@@ -399,6 +399,25 @@ namespace BPlus.LiveMap.Setup
             };
         }
 
+        /// <summary>A text field in the window's own colours: Windows paints a themed text box white whatever colour it is given,
+        /// so the box sits borderless inside a frame we paint, and we draw its border.</summary>
+        static TextBox DarkBox(Control parent, int x, int y, int w, bool password = false)
+        {
+            var frame = new Panel { Left = x, Top = y, Width = w, Height = 24, BackColor = Field };
+            frame.Paint += (s, e) =>
+            {
+                using (var p = new Pen(Color.FromArgb(74, 88, 104))) e.Graphics.DrawRectangle(p, 0, 0, frame.Width - 1, frame.Height - 1);
+            };
+            var box = new TextBox
+            {
+                Left = 4, Top = 3, Width = w - 8, BorderStyle = BorderStyle.None,
+                BackColor = Field, ForeColor = Text, Font = Body, UseSystemPasswordChar = password
+            };
+            frame.Controls.Add(box);
+            parent.Controls.Add(frame);
+            return box;
+        }
+
         /// <summary>A dropdown in the window's own colours: Windows' own drawing ignores a dark background.</summary>
         static ComboBox Combo(int x, int y, int w, object[] items, string selected)
         {
@@ -535,16 +554,16 @@ namespace BPlus.LiveMap.Setup
                 // One line that fits the dialog at 100 per cent, so it is not cut off at the right on any scale.
                 body.Controls.Add(L("A change here is used by the tool, in a running AutoCAD too.", 18, 14, 500, Sub, Dim));
                 body.Controls.Add(L("Map data allowed per month (MB)", 18, 50, 320));
-                var cap = new TextBox { Left = 350, Top = 47, Width = 90, Text = kv.GetInt("capMb", 100).ToString(), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                var cap = DarkBox(f, 350, 47, 90); cap.Text = kv.GetInt("capMb", 100).ToString();
                 body.Controls.Add(L("Map type", 18, 84, 320));
                 var kind = Combo(350, 81, 160, new object[] { "satellite", "roadmap", "hybrid" }, kv.Get("kind", "satellite"));
                 body.Controls.Add(L("Text height for labels (metres)", 18, 118, 320));
-                var th = new TextBox { Left = 350, Top = 115, Width = 90, Text = kv.Get("textHeight", "1"), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                var th = DarkBox(f, 350, 115, 90); th.Text = kv.Get("textHeight", "1");
                 var autoT = new CheckBox { Left = 18, Top = 148, Width = 500, Text = "Text height automatic from the drawing scale", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoText", 1) == 1 };
                 body.Controls.Add(L("Point file order", 18, 184, 320));
                 var ord = Combo(350, 181, 120, new object[] { "PENZD", "PNEZD", "PENZ", "PNEZ", "PEN" }, kv.Get("pointOrder", "PENZD"));
                 body.Controls.Add(L("Decimals in exports", 18, 218, 320));
-                var dec = new NumericUpDown { Left = 350, Top = 212, Width = 70, Height = 26, Minimum = 0, Maximum = 8, Value = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                var dec = DarkBox(f, 350, 215, 70); dec.Text = Math.Max(0, Math.Min(8, kv.GetInt("decimals", 3))).ToString();
                 body.Controls.Add(L("Language", 18, 252, 320));
                 var lang = Combo(350, 249, 160, new object[] { "auto", "ar", "en" }, kv.Get("language", "auto"));
                 var autoUpd = new CheckBox { Left = 18, Top = 284, Width = 500, Text = "Check for updates when AutoCAD starts (at most once a day)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("autoUpdate", 1) == 1 };
@@ -556,7 +575,7 @@ namespace BPlus.LiveMap.Setup
                 body.Controls.Add(L("Live map key (Esri)", 18, 322, 300, Bold));
                 var keyState = L("", 18, 348, 500, Sub, Dim);
                 body.Controls.Add(keyState);
-                var keyBox = new TextBox { Left = 18, Top = 372, Width = 300, BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle, UseSystemPasswordChar = true, Font = Body };
+                var keyBox = DarkBox(f, 18, 372, 300, true);
                 var saveKey = B("Save key", 326, 370, 0, true, 30);
                 var delKey = B("Remove key", 18, 406, 0, false, 30);
                 var openKey = B("Get a key...", 128, 406, 0, false, 30);
@@ -568,7 +587,7 @@ namespace BPlus.LiveMap.Setup
                 var flip = new CheckBox { Left = 18, Top = 600, Width = 500, Text = "Flip the image rows (only if a map ever looks upside down)", ForeColor = Text, BackColor = Color.Transparent, Checked = kv.GetInt("flipRows", 1) == 1 };
                 body.Controls.AddRange(new Control[] { keyNote, guide, terms, flip });
                 body.Controls.Add(L("Map opacity under the drawing (per cent)", 18, 640, 320));
-                var opac = new NumericUpDown { Left = 350, Top = 637, Width = 70, Height = 26, Minimum = 10, Maximum = 100, Value = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))), BackColor = Field, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle };
+                var opac = DarkBox(f, 350, 640, 70); opac.Text = Math.Max(10, Math.Min(100, kv.GetInt("opacity", 100))).ToString();
                 body.Controls.Add(opac);
                 Action showKeyState = () =>
                 {
@@ -606,8 +625,11 @@ namespace BPlus.LiveMap.Setup
                     if (!int.TryParse(cap.Text, out capMb) || capMb < 1 || capMb > 5000) { MessageBox.Show(f, "Map data must be a whole number of MB from 1 to 5000.", "B+ CAD Tools"); return; }
                     kv.Set("capMb", capMb); kv.Set("kind", Convert.ToString(kind.SelectedItem)); kv.Set("textHeight", th.Text.Trim());
                     kv.Set("autoText", autoT.Checked ? 1 : 0); kv.Set("pointOrder", Convert.ToString(ord.SelectedItem));
-                    kv.Set("decimals", (int)dec.Value); kv.Set("language", Convert.ToString(lang.SelectedItem)); kv.Set("autoUpdate", autoUpd.Checked ? 1 : 0);
-                    kv.Set("terms", terms.Checked ? 1 : 0); kv.Set("flipRows", flip.Checked ? 1 : 0); kv.Set("opacity", (int)opac.Value);
+                    int decimals, opacity;
+                    if (!int.TryParse(dec.Text.Trim(), out decimals) || decimals < 0 || decimals > 8) { MessageBox.Show(f, "Decimals must be a whole number from 0 to 8.", "B+ CAD Tools"); return; }
+                    if (!int.TryParse(opac.Text.Trim(), out opacity) || opacity < 10 || opacity > 100) { MessageBox.Show(f, "Opacity must be a whole number from 10 to 100.", "B+ CAD Tools"); return; }
+                    kv.Set("decimals", decimals); kv.Set("language", Convert.ToString(lang.SelectedItem)); kv.Set("autoUpdate", autoUpd.Checked ? 1 : 0);
+                    kv.Set("terms", terms.Checked ? 1 : 0); kv.Set("flipRows", flip.Checked ? 1 : 0); kv.Set("opacity", opacity);
                     kv.Save();
                     MessageBox.Show(f, "Saved. The tool uses these the next time it reads them, in a running AutoCAD too.", "B+ CAD Tools");
                     f.DialogResult = DialogResult.OK;
